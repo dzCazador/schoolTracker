@@ -92,7 +92,8 @@ async function main() {
       process.exit(1);
     }
 
-    const claveHash = await argon2.hash(clave, { type: argon2.argon2id });
+    // argon2 0.31 defaults to argon2id. argon2.argon2id is undefined under ESM import, so do not pass it.
+    const claveHash = await argon2.hash(clave);
     const creado = await prisma.user.create({
       data: {
         usuario,

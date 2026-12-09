@@ -1,4 +1,4 @@
-﻿import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -28,7 +28,8 @@ export class UsuariosService {
   }
 
   async crear(dto: CreateUsuarioDto, actorId: string) {
-    const claveHash = await argon2.hash(dto.clave, { type: argon2.argon2id });
+    // argon2 0.31 defaults to argon2id; argon2.argon2id is undefined under ESM import.
+    const claveHash = await argon2.hash(dto.clave);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const usuario = await tx.user.create({
@@ -97,7 +98,8 @@ export class UsuariosService {
     const existente = await this.prisma.user.findUnique({ where: { id }, select: { id: true, usuario: true } });
     if (!existente) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Usuario no encontrado' });
 
-    const claveHash = await argon2.hash(dto.clave, { type: argon2.argon2id });
+    // argon2 0.31 defaults to argon2id; argon2.argon2id is undefined under ESM import.
+    const claveHash = await argon2.hash(dto.clave);
 
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id }, data: { claveHash } });
