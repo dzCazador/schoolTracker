@@ -7,6 +7,10 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { normalizarTexto } from '../common/normalizacion.js';
+import {
+  recalcularSearchTextPorMateriaId,
+  recalcularSearchTextPorProfesorId,
+} from '../common/document-search-text.js';
 import type { CreateMateriaDto } from './dto/create-materia.dto.js';
 import type { UpdateMateriaDto } from './dto/update-materia.dto.js';
 import type { CreateProfesorDto } from './dto/create-profesor.dto.js';
@@ -155,6 +159,8 @@ export class CatalogosService {
           },
         });
 
+        await recalcularSearchTextPorMateriaId(tx, materia.id);
+
         return materia;
       });
     } catch (error) {
@@ -247,6 +253,8 @@ export class CatalogosService {
           },
         },
       });
+
+      await recalcularSearchTextPorMateriaId(tx, destinoId);
 
       return { origen: materiaFusionada, destinoId };
     });
@@ -388,6 +396,8 @@ export class CatalogosService {
           },
         });
 
+        await recalcularSearchTextPorProfesorId(tx, profesor.id);
+
         return profesor;
       });
     } catch (error) {
@@ -506,6 +516,8 @@ export class CatalogosService {
           },
         },
       });
+
+      await recalcularSearchTextPorProfesorId(tx, destinoId);
 
       return { origen: profesorFusionado, destinoId };
     });
