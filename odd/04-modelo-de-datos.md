@@ -137,6 +137,14 @@ Registro de cada ejecución de la importación (`10`): fecha, modo (`dry-run` o 
 - Archivos eliminados: purga del storage 30 días después (job en `11`). Mientras tanto el hash bloquea reingresos.
 - Materias y profesores con documentos no se borran: se **fusionan** (`08`). Al fusionar, las relaciones N:N se reapuntan y se eliminan duplicados de la tabla de unión.
 
+## Documentos institucionales
+
+Un documento `tipo = INSTITUCIONAL` (ej.: «Pautas institucionales 2025») pertenece a la **escuela**, no a una materia ni a un año. Reglas:
+
+- `escuelaId` sigue siendo obligatorio.
+- No requiere `DocumentSubject` ni `DocumentCourse`. Para cualquier otro tipo, el estado `ACTIVO` exige al menos una materia y al menos un curso (regla de servicio; un `CHECK` en la base queda como refuerzo opcional).
+- Aparece en la búsqueda por escuela, por título y por tipo («institucional»), igual que el resto.
+
 ## Datos que NO se guardan
 
 - Contenido de los PDF (no hay OCR en v1).

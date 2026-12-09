@@ -85,6 +85,13 @@ Cada job registra en el log el resultado (cantidad procesada, errores), sin nomb
 - Dependencias: revisión mensual. Mismas versiones mayores que RHPro mientras se pueda.
 - Cambios de esquema: migración Prisma, con la misma versión en todos los ambientes. Antes de aplicar en producción, probar con el respaldo.
 
+## Regiones (decisión pendiente de confirmar)
+
+- Base: Supabase `sa-east-1` (São Paulo) o `us-east-1` (Virginia), a elegir según la medición de latencia.
+- Backend: Render, región Ohio o Virginia (Render no tiene región en Argentina ni en Sudamérica).
+- Frontend: Vercel (red global).
+- Antes de T-13, medir el tiempo de una consulta de búsqueda desde Argentina con cada combinación.
+
 ## Costos
 
 | Concepto | Costo mensual esperado |

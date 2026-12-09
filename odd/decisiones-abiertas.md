@@ -21,6 +21,15 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 
 ## Confirmaciones ya resueltas
 
+- **Cuentas de acceso (punto 1):** hay dos cuentas compartidas: una para el kiosco (rol `MOSTRADOR`, busca y descarga) y una para profesores. La cuenta de profesores **queda pendiente de definir cómo se atribuyen los documentos**, porque el modelo actual asume una cuenta por profesor (ver «Pendiente» abajo).
+- **Backend (punto 2): Render.** Render no tiene región en Argentina ni en Sudamérica (opciones: Ohio, Virginia, Oregon, Frankfurt, Singapur). Ver punto de región abajo.
+- **Pautas institucionales (punto 13): se importan** como documentos `INSTITUCIONAL` asociados a la **escuela**, sin materia ni año lectivo ni curso. Reglas en `04` y `10`.
+
+## Pendiente
+
+- **Cuenta compartida de profesores:** con una sola cuenta, `creadoPorId` ya no identifica al profesor, y no se puede limitar la edición a «lo propio» sin otra forma de atribución. Opciones a elegir: (a) la cuenta de profesores puede editar cualquier documento cargado por esa cuenta, y el profesor se indica con `DocumentTeacher`; (b) un login por profesor con su propia cuenta; (c) la cuenta compartida solo carga, y el admin revisa y publica.
+- **Región:** Supabase en São Paulo (`sa-east-1`), la más cercana a Argentina. Render en Virginia u Ohio, la más cercana a Sudamérica que ofrece Render. Backend en EE. UU. y base en Brasil implican varios viajes de red por consulta; hay que medirlo. Alternativa: base en Virginia junto al backend.
+
 - **Almacenamiento (punto 10): Supabase Storage**, bucket privado con URL firmada. Google Drive queda descartado para v1.
 - **Unicidad de sha256 (decisión de T-02): opción A.** `DocumentFile.documentoEliminado` lo mantiene el servicio al cambiar el estado del documento, y un índice único parcial `WHERE NOT "documentoEliminado"` lo impone en la base. Pendiente de implementar en el schema (T-02 correctivo) antes de T-05.
 
