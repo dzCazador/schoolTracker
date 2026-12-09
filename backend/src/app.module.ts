@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
 import { CatalogosModule } from './catalogos/catalogos.module.js';
 import { DocumentosModule } from './documentos/documentos.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
 
@@ -26,6 +27,7 @@ import { RolesGuard } from './common/guards/roles.guard.js';
       },
     ]),
     PrismaModule,
+    StorageModule,
     AuthModule,
     UsuariosModule,
     CatalogosModule,

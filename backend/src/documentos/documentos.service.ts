@@ -1,8 +1,31 @@
-import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+﻿import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
+import { Prisma, type DocumentFile } from '@prisma/client';
+import { construirSearchText } from '../common/document-search-text.js';
+import {
+  calcularSha256Hex,
+  esMimePermitido,
+  esSha256Hex,
+  extensionParaMime,
+  normalizarMime,
+  normalizarSha256,
+  validarFirmaArchivo,
+} from '../common/file-signature.js';
 import { normalizarTexto } from '../common/normalizacion.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { STORAGE_PORT } from '../storage/storage-port.js';
+import type { StoragePort } from '../storage/storage-port.js';
 import type { BuscarDocumentosDto } from './dto/buscar-documentos.dto.js';
+import type { CrearBorradorDocumentoDto } from './dto/crear-borrador-documento.dto.js';
 
 const DOCUMENTO_RESUMEN_SELECT = {
   id: true,
@@ -30,6 +53,64 @@ const DOCUMENTO_RESUMEN_SELECT = {
 
 type DocumentoResumenRow = Prisma.DocumentGetPayload<{ select: typeof DOCUMENTO_RESUMEN_SELECT }>;
 
+const DOCUMENTO_DETALLE_SELECT = {
+  id: true,
+  titulo: true,
+  descripcion: true,
+  tipo: true,
+  estado: true,
+  declaracionCatedra: true,
+  escuelaId: true,
+  creadoPorId: true,
+  actualizadoPorId: true,
+  createdAt: true,
+  updatedAt: true,
+  escuela: { select: { id: true, nombre: true, sigla: true, activa: true } },
+  materias: {
+    select: { materia: { select: { id: true, nombre: true, pendienteRevision: true } } },
+    orderBy: { materia: { nombre: 'asc' as const } },
+  },
+  profesores: {
+    select: { profesor: { select: { id: true, apellido: true, nombre: true, pendienteRevision: true } } },
+    orderBy: { profesor: { apellido: 'asc' as const } },
+  },
+  cursos: {
+    select: { id: true, anioLectivo: true, anioCursada: true, division: true },
+    orderBy: [{ anioLectivo: 'desc' as const }, { anioCursada: 'asc' as const }, { division: 'asc' as const }],
+  },
+  archivos: {
+    select: {
+      id: true,
+      nombreOriginal: true,
+      mimeType: true,
+      tamanioBytes: true,
+      sha256: true,
+      orden: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: { orden: 'asc' as const },
+  },
+} satisfies Prisma.DocumentSelect;
+
+type DocumentoDetalleRow = Prisma.DocumentGetPayload<{ select: typeof DOCUMENTO_DETALLE_SELECT }>;
+
+type DbClient = PrismaService | Prisma.TransactionClient;
+
+interface CursoNormalizado {
+  anioLectivo: number;
+  anioCursada: string | null;
+  division: string | null;
+}
+
+interface ArchivoNormalizado {
+  nombreOriginal: string;
+  tamanioBytes: number;
+  mimeType: string;
+  sha256: string;
+  extension: string;
+}
+
 export interface DocumentoResumen {
   id: string;
   titulo: string;
@@ -46,7 +127,17 @@ export interface DocumentoResumen {
 
 @Injectable()
 export class DocumentosService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly uploadMaxBytes: number;
+  private readonly signedUrlTtlSec: number;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    @Inject(STORAGE_PORT) private readonly storage: StoragePort,
+  ) {
+    this.uploadMaxBytes = this.config.get<number>('UPLOAD_MAX_MB', 20) * 1024 * 1024;
+    this.signedUrlTtlSec = this.config.get<number>('SIGNED_URL_TTL_SEC', 300);
+  }
 
   async buscar(dto: BuscarDocumentosDto) {
     const tokens = this.tokenizar(dto.q);
@@ -58,6 +149,582 @@ export class DocumentosService {
     }
 
     return this.buscarPorTokens(tokens, limit, offset);
+  }
+
+  async crearBorrador(dto: CrearBorradorDocumentoDto, actorId: string) {
+    const titulo = this.normalizarTitulo(dto.titulo);
+    const descripcion = this.normalizarDescripcion(dto.descripcion);
+    const cursos = this.normalizarCursos(dto.cursos);
+    const materiaIds = this.normalizarIds(dto.materiaIds, 'materias');
+    const profesorIds = this.normalizarIds(dto.profesorIds ?? [], 'profesores');
+    const archivos = this.normalizarArchivos(dto.archivos);
+
+    await this.validarReferencias(materiaIds, profesorIds, dto.escuelaId);
+    await this.validarDuplicadosSha256(archivos.map((a) => a.sha256));
+
+    const documentoId = randomUUID();
+    const archivosConId = archivos.map((archivo, orden) => ({
+      ...archivo,
+      id: randomUUID(),
+      orden,
+      claveStorage: `docs/${documentoId}/${randomUUID()}.${archivo.extension}`,
+    }));
+
+    const creado = await this.prisma.$transaction(async (tx) => {
+      const escuela = await tx.school.findUnique({
+        where: { id: dto.escuelaId },
+        select: { id: true, nombre: true, sigla: true },
+      });
+      if (!escuela) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'La escuela seleccionada no existe' });
+      }
+
+      const materias = await tx.subject.findMany({
+        where: { id: { in: materiaIds } },
+        select: { id: true, nombre: true },
+      });
+      const profesores = profesorIds.length > 0
+        ? await tx.teacher.findMany({
+            where: { id: { in: profesorIds } },
+            select: { id: true, apellido: true, nombre: true },
+          })
+        : [];
+
+      const searchText = construirSearchText({
+        titulo,
+        descripcion,
+        tipo: dto.tipo,
+        escuela,
+        materias,
+        profesores,
+        cursos,
+        archivos: archivosConId.map((a) => ({ nombreOriginal: a.nombreOriginal })),
+      });
+
+      const documento = await tx.document.create({
+        data: {
+          id: documentoId,
+          titulo,
+          descripcion,
+          escuelaId: dto.escuelaId,
+          tipo: dto.tipo,
+          estado: 'PENDIENTE_CARGA',
+          declaracionCatedra: true,
+          searchText,
+          creadoPorId: actorId,
+          actualizadoPorId: actorId,
+          materias: { create: materiaIds.map((materiaId) => ({ materiaId })) },
+          profesores: { create: profesorIds.map((profesorId) => ({ profesorId })) },
+          cursos: {
+            create: cursos.map((curso) => ({
+              anioLectivo: curso.anioLectivo,
+              anioCursada: curso.anioCursada,
+              division: curso.division,
+            })),
+          },
+          archivos: {
+            create: archivosConId.map((archivo) => ({
+              id: archivo.id,
+              nombreOriginal: archivo.nombreOriginal,
+              claveStorage: archivo.claveStorage,
+              proveedorStorage: 'SUPABASE',
+              mimeType: archivo.mimeType,
+              tamanioBytes: archivo.tamanioBytes,
+              sha256: archivo.sha256,
+              documentoEliminado: false,
+              orden: archivo.orden,
+            })),
+          },
+        },
+        select: { id: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          usuarioId: actorId,
+          accion: 'CREAR',
+          entidad: 'Document',
+          entidadId: documento.id,
+          detalle: {
+            estado: 'PENDIENTE_CARGA',
+            tipo: dto.tipo,
+            escuelaId: dto.escuelaId,
+            cantidadArchivos: archivosConId.length,
+            materiaIds,
+            profesorIds,
+            cursos: cursos.map((curso) => ({
+              anioLectivo: curso.anioLectivo,
+              anioCursada: curso.anioCursada,
+              division: curso.division,
+            })),
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      return { documentoId: documento.id, archivos: archivosConId };
+    }).catch((error) => this.manejarErrorPrisma(error));
+
+    const archivosRespuesta = await Promise.all(creado.archivos.map(async (archivo) => {
+      const signed = await this.storage.createSignedUploadUrl(archivo.claveStorage, 600);
+      return {
+        archivoId: archivo.id,
+        claveStorage: archivo.claveStorage,
+        uploadUrl: signed.uploadUrl,
+        token: signed.token,
+        expiresAt: signed.expiresAt,
+      };
+    }));
+
+    return {
+      documentoId: creado.documentoId,
+      archivos: archivosRespuesta,
+    };
+  }
+  async confirmar(id: string, actorId: string) {
+    const documento = await this.prisma.document.findUnique({
+      where: { id },
+      include: {
+        archivos: { orderBy: { orden: 'asc' } },
+      },
+    });
+
+    if (!documento) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Documento no encontrado' });
+    }
+    if (documento.estado === 'ELIMINADO') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Documento no encontrado' });
+    }
+    if (documento.estado !== 'PENDIENTE_CARGA') {
+      throw new ConflictException({ code: 'INVALID_STATE', message: 'Solo se puede confirmar un documento pendiente de carga' });
+    }
+    if (documento.archivos.length === 0) {
+      throw new UnprocessableEntityException({ code: 'UPLOAD_INCOMPLETE', message: 'El documento no tiene archivos para confirmar' });
+    }
+
+    for (const archivo of documento.archivos) {
+      await this.verificarArchivoSubido(documento.id, archivo);
+    }
+
+    const confirmado = await this.prisma.$transaction(async (tx) => {
+      // Re-check duplicates inside tx to reduce race window.
+      for (const archivo of documento.archivos) {
+        const duplicado = await tx.documentFile.findFirst({
+          where: {
+            sha256: archivo.sha256,
+            documentoEliminado: false,
+            NOT: { documentoId: documento.id },
+          },
+          select: { documentoId: true },
+        });
+        if (duplicado) {
+          throw new ConflictException({
+            code: 'DUPLICATE_FILE',
+            message: 'El archivo ya existe en otro documento',
+            existenteDocumentoId: duplicado.documentoId,
+          });
+        }
+      }
+
+      await tx.documentFile.updateMany({
+        where: { documentoId: documento.id },
+        data: { documentoEliminado: false },
+      });
+
+      await tx.document.update({
+        where: { id: documento.id },
+        data: {
+          estado: 'ACTIVO',
+          actualizadoPorId: actorId,
+        },
+      });
+
+      const searchText = await this.construirSearchTextDeDocumento(tx, documento.id);
+      await tx.document.update({
+        where: { id: documento.id },
+        data: { searchText },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          usuarioId: actorId,
+          accion: 'MODIFICAR',
+          entidad: 'Document',
+          entidadId: documento.id,
+          detalle: {
+            antes: { estado: documento.estado },
+            despues: { estado: 'ACTIVO' },
+            accion: 'CONFIRMAR_CARGA',
+          },
+        },
+      });
+
+      return tx.document.findUnique({
+        where: { id: documento.id },
+        select: DOCUMENTO_DETALLE_SELECT,
+      });
+    }).catch((error) => this.manejarErrorPrisma(error));
+
+    if (!confirmado) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Documento no encontrado' });
+    }
+
+    return this.aDetalle(confirmado);
+  }
+
+  async obtenerPorId(id: string) {
+    const documento = await this.prisma.document.findUnique({
+      where: { id },
+      select: DOCUMENTO_DETALLE_SELECT,
+    });
+
+    if (!documento || documento.estado === 'ELIMINADO') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    return this.aDetalle(documento);
+  }
+
+  async generarUrlDescarga(documentoId: string, archivoId: string, actorId: string) {
+    const documento = await this.prisma.document.findUnique({
+      where: { id: documentoId },
+      select: {
+        id: true,
+        estado: true,
+        titulo: true,
+        archivos: {
+          where: { id: archivoId },
+          select: {
+            id: true,
+            nombreOriginal: true,
+            mimeType: true,
+            tamanioBytes: true,
+            claveStorage: true,
+            documentoEliminado: true,
+          },
+        },
+      },
+    });
+
+    if (!documento || documento.estado === 'ELIMINADO') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+    if (documento.estado !== 'ACTIVO') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    const archivo = documento.archivos[0];
+    if (!archivo || archivo.documentoEliminado) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El archivo no existe o fue eliminado' });
+    }
+
+    const signed = await this.storage.createSignedDownloadUrl(archivo.claveStorage, this.signedUrlTtlSec);
+
+    await this.prisma.auditLog.create({
+      data: {
+        usuarioId: actorId,
+        accion: 'DESCARGAR',
+        entidad: 'DocumentFile',
+        entidadId: archivo.id,
+        detalle: {
+          documentoId: documento.id,
+          archivoId: archivo.id,
+          nombreOriginal: archivo.nombreOriginal,
+        },
+      },
+    });
+
+    return {
+      documentoId: documento.id,
+      archivoId: archivo.id,
+      nombreOriginal: archivo.nombreOriginal,
+      mimeType: archivo.mimeType,
+      tamanioBytes: archivo.tamanioBytes,
+      url: signed.downloadUrl,
+      expiresAt: signed.expiresAt,
+    };
+  }
+  private async verificarArchivoSubido(documentoId: string, archivo: DocumentFile): Promise<void> {
+    let objeto: { bytes: Buffer; size: number };
+    try {
+      objeto = await this.storage.downloadObject(archivo.claveStorage);
+    } catch (error) {
+      if (error instanceof Error && /no existe/i.test(error.message)) {
+        throw new UnprocessableEntityException({
+          code: 'UPLOAD_INCOMPLETE',
+          message: `Falta subir el archivo "${archivo.nombreOriginal}"`,
+        });
+      }
+      throw error;
+    }
+
+    if (objeto.size !== archivo.tamanioBytes) {
+      throw new UnprocessableEntityException({
+        code: 'UPLOAD_INCOMPLETE',
+        message: `El tamaño del archivo "${archivo.nombreOriginal}" no coincide con el declarado`,
+      });
+    }
+
+    if (!validarFirmaArchivo(objeto.bytes, archivo.mimeType)) {
+      throw new UnprocessableEntityException({
+        code: 'SIGNATURE_MISMATCH',
+        message: `La firma del archivo "${archivo.nombreOriginal}" no coincide con su tipo`,
+      });
+    }
+
+    const sha256Real = calcularSha256Hex(objeto.bytes);
+    if (sha256Real !== normalizarSha256(archivo.sha256)) {
+      throw new UnprocessableEntityException({
+        code: 'SIGNATURE_MISMATCH',
+        message: `El contenido del archivo "${archivo.nombreOriginal}" no coincide con el hash declarado`,
+      });
+    }
+
+    const duplicado = await this.prisma.documentFile.findFirst({
+      where: {
+        sha256: sha256Real,
+        documentoEliminado: false,
+        NOT: { documentoId },
+      },
+      select: { documentoId: true },
+    });
+    if (duplicado) {
+      throw new ConflictException({
+        code: 'DUPLICATE_FILE',
+        message: 'El archivo ya existe en otro documento',
+        existenteDocumentoId: duplicado.documentoId,
+      });
+    }
+  }
+
+  private async validarReferencias(materiaIds: string[], profesorIds: string[], escuelaId: string): Promise<void> {
+    const escuela = await this.prisma.school.findUnique({
+      where: { id: escuelaId },
+      select: { id: true },
+    });
+    if (!escuela) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'La escuela seleccionada no existe' });
+    }
+
+    const materias = await this.prisma.subject.findMany({
+      where: { id: { in: materiaIds } },
+      select: { id: true },
+    });
+    if (materias.length !== materiaIds.length) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Una o más materias seleccionadas no existen' });
+    }
+
+    if (profesorIds.length > 0) {
+      const profesores = await this.prisma.teacher.findMany({
+        where: { id: { in: profesorIds } },
+        select: { id: true },
+      });
+      if (profesores.length !== profesorIds.length) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Uno o más profesores seleccionados no existen' });
+      }
+    }
+  }
+
+  private async validarDuplicadosSha256(sha256s: string[]): Promise<void> {
+    if (sha256s.length === 0) return;
+    const existente = await this.prisma.documentFile.findFirst({
+      where: {
+        sha256: { in: sha256s },
+        documentoEliminado: false,
+      },
+      select: { documentoId: true, sha256: true },
+    });
+    if (existente) {
+      throw new ConflictException({
+        code: 'DUPLICATE_FILE',
+        message: 'Uno de los archivos ya existe en la biblioteca',
+        existenteDocumentoId: existente.documentoId,
+      });
+    }
+  }
+
+  private normalizarTitulo(titulo: string): string {
+    const normalizado = titulo.trim().replace(/\s+/g, ' ');
+    if (normalizado.length < 3 || normalizado.length > 200) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'El título debe tener entre 3 y 200 caracteres' });
+    }
+    return normalizado;
+  }
+
+  private normalizarDescripcion(descripcion?: string): string | null {
+    if (descripcion === undefined || descripcion === null) return null;
+    const normalizado = descripcion.trim().replace(/\s+/g, ' ');
+    if (!normalizado) return null;
+    if (normalizado.length > 1000) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'La descripción no puede superar los 1000 caracteres' });
+    }
+    return normalizado;
+  }
+  private normalizarCursos(cursos: CrearBorradorDocumentoDto['cursos']): CursoNormalizado[] {
+    const anioMaximo = new Date().getFullYear() + 1;
+    const normalizados = cursos.map((curso) => {
+      if (!Number.isInteger(curso.anioLectivo) || curso.anioLectivo < 2000 || curso.anioLectivo > anioMaximo) {
+        throw new BadRequestException({
+          code: 'VALIDATION_FAILED',
+          message: `El año lectivo debe estar entre 2000 y ${anioMaximo}`,
+        });
+      }
+      const anioCursada = curso.anioCursada?.trim() || null;
+      if (anioCursada && !/^[1-6]$/.test(anioCursada)) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'El año de cursada debe ser un valor entre 1 y 6' });
+      }
+      const divisionRaw = curso.division?.trim() || null;
+      const division = divisionRaw ? divisionRaw.toUpperCase() : null;
+      if (division && division.length > 10) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'La división no puede superar los 10 caracteres' });
+      }
+      return { anioLectivo: curso.anioLectivo, anioCursada, division };
+    });
+
+    const vistos = new Set<string>();
+    for (const curso of normalizados) {
+      const clave = `${curso.anioLectivo}|${curso.anioCursada ?? ''}|${curso.division ?? ''}`;
+      if (vistos.has(clave)) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'No se pueden repetir cursos iguales en el documento' });
+      }
+      vistos.add(clave);
+    }
+
+    return normalizados;
+  }
+
+  private normalizarIds(ids: string[], campo: 'materias' | 'profesores'): string[] {
+    const unicos = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    if (campo === 'materias' && unicos.length === 0) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Debés seleccionar al menos una materia' });
+    }
+    return unicos;
+  }
+
+  private normalizarArchivos(archivos: CrearBorradorDocumentoDto['archivos']): ArchivoNormalizado[] {
+    if (!archivos || archivos.length === 0) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Debés adjuntar al menos un archivo' });
+    }
+    if (archivos.length > 10) {
+      throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Podés adjuntar hasta 10 archivos por documento' });
+    }
+
+    const hashes = new Set<string>();
+    return archivos.map((archivo) => {
+      const nombreOriginal = archivo.nombre.trim();
+      if (!nombreOriginal) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'El nombre del archivo es obligatorio' });
+      }
+
+      const mimeType = normalizarMime(archivo.mimeType);
+      if (!esMimePermitido(mimeType)) {
+        throw new HttpException({
+          code: 'UNSUPPORTED_TYPE',
+          message: 'Solo se permiten archivos PDF, DOCX, JPG o PNG',
+        }, 415);
+      }
+
+      if (!Number.isInteger(archivo.tamanioBytes) || archivo.tamanioBytes <= 0) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'El tamaño del archivo no es válido' });
+      }
+      if (archivo.tamanioBytes > this.uploadMaxBytes) {
+        throw new HttpException({
+          code: 'FILE_TOO_LARGE',
+          message: `El archivo "${nombreOriginal}" supera el tamaño máximo permitido`,
+        }, 413);
+      }
+
+      if (!esSha256Hex(archivo.sha256)) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'El hash SHA-256 del archivo no es válido' });
+      }
+
+      const sha256 = normalizarSha256(archivo.sha256);
+      if (hashes.has(sha256)) {
+        throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'No se puede subir el mismo archivo dos veces en el documento' });
+      }
+      hashes.add(sha256);
+
+      return {
+        nombreOriginal,
+        tamanioBytes: archivo.tamanioBytes,
+        mimeType,
+        sha256,
+        extension: extensionParaMime(mimeType),
+      };
+    });
+  }
+  private async construirSearchTextDeDocumento(db: DbClient, documentoId: string): Promise<string> {
+    const row = await db.document.findUnique({
+      where: { id: documentoId },
+      select: {
+        titulo: true,
+        descripcion: true,
+        tipo: true,
+        escuela: { select: { nombre: true, sigla: true } },
+        materias: { select: { materia: { select: { nombre: true } } } },
+        profesores: { select: { profesor: { select: { apellido: true, nombre: true } } } },
+        cursos: { select: { anioLectivo: true, anioCursada: true, division: true } },
+        archivos: { select: { nombreOriginal: true }, where: { documentoEliminado: false } },
+      },
+    });
+
+    if (!row) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Documento no encontrado' });
+    }
+
+    return construirSearchText({
+      titulo: row.titulo,
+      descripcion: row.descripcion,
+      tipo: row.tipo,
+      escuela: row.escuela,
+      materias: row.materias.map((m) => m.materia),
+      profesores: row.profesores.map((p) => p.profesor),
+      cursos: row.cursos,
+      archivos: row.archivos,
+    });
+  }
+
+  private aDetalle(row: DocumentoDetalleRow) {
+    return {
+      id: row.id,
+      titulo: row.titulo,
+      descripcion: row.descripcion,
+      tipo: row.tipo,
+      estado: row.estado,
+      declaracionCatedra: row.declaracionCatedra,
+      escuelaId: row.escuelaId,
+      creadoPorId: row.creadoPorId,
+      actualizadoPorId: row.actualizadoPorId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      escuela: row.escuela,
+      materias: row.materias.map((m) => m.materia),
+      profesores: row.profesores.map((p) => p.profesor),
+      cursos: row.cursos,
+      archivos: row.archivos.map((a) => ({
+        id: a.id,
+        nombreOriginal: a.nombreOriginal,
+        mimeType: a.mimeType,
+        tamanioBytes: a.tamanioBytes,
+        sha256: a.sha256,
+        orden: a.orden,
+        createdAt: a.createdAt,
+        updatedAt: a.updatedAt,
+      })),
+    };
+  }
+
+  private manejarErrorPrisma(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const target = Array.isArray(error.meta?.target) ? (error.meta?.target as string[]) : [];
+      if (target.includes('sha256')) {
+        throw new ConflictException({
+          code: 'DUPLICATE_FILE',
+          message: 'Uno de los archivos ya existe en la biblioteca',
+        });
+      }
+    }
+    if (error instanceof HttpException) throw error;
+    throw error;
   }
 
   private tokenizar(q?: string): string[] {
