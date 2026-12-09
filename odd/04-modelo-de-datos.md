@@ -99,8 +99,8 @@ Reglas:
 |---|---|---|
 | `usuario` | texto | Único, minúsculas, sin espacios |
 | `claveHash` | texto | argon2id. Nunca se devuelve por la API |
-| `rol` | enum | `ADMIN`, `PROFESOR`, `MOSTRADOR` |
-| `profesorId` | FK `Teacher`, opcional | Obligatorio si `rol = PROFESOR` |
+| `rol` | enum | `ADMIN` (cuenta del kiosco), `PROFESOR` (cuenta de profesores, solo carga) |
+| `profesorId` | FK `Teacher`, opcional | No se usa para atribución: las cuentas son compartidas (ver `07`) |
 | `activo` | booleano | Default `true` |
 | `ultimoLoginAt` | fecha | Opcional |
 

@@ -59,14 +59,14 @@ Opcionales:
 
 ### Cómo se crean catálogos desde el formulario
 
-- Un `PROFESOR` o `MOSTRADOR` que crea una materia o profesor nuevo lo guarda con `pendienteRevision = true`.
+- Un `PROFESOR` que crea una materia o profesor nuevo lo guarda con `pendienteRevision = true`.
 - Un `ADMIN` lo crea ya aprobado.
 - Antes de crear, el selector busca por nombre normalizado. Si el texto ya existe (con o sin tilde), no se crea otro: se sugiere el existente.
 - Las entradas pendientes aparecen en la cola de revisión (`09`), donde el admin las aprueba o las fusiona.
 
 ## Reemplazo y modificación
 
-- Editar metadatos: el owner (quien cargó, si es `PROFESOR`) o `ADMIN`.
+- Editar metadatos, agregar o quitar archivos: solo `ADMIN` (cuenta del kiosco). La cuenta de profesores no corrige lo que cargó; si hay un error, lo corrige el kiosco.
 - Agregar archivo: mismo flujo de subida, sobre un documento existente.
 - Quitar archivo: se marca el `DocumentFile` como eliminado y su sha256 queda liberado. Se purga del storage con el job de 30 días.
 - Reemplazar un archivo es quitar uno y agregar otro. **No hay versionado en v1.**

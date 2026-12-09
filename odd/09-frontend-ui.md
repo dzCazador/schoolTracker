@@ -12,7 +12,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, componentes shadcn/ra
 | `/buscar` | Todos (pantalla de inicio) | Caja de búsqueda y resultados |
 | `/documentos/[id]` | Todos | Ficha del documento y descarga de archivos |
 | `/cargar` | `ADMIN`, `PROFESOR` | Formulario de alta |
-| `/documentos/[id]/editar` | Owner o `ADMIN` | Mismo formulario, con datos cargados |
+| `/documentos/[id]/editar` | `ADMIN` | Mismo formulario, con datos cargados |
 | `/admin/revision` | `ADMIN` | Documentos `EN_REVISION` y catálogos pendientes |
 | `/admin/catalogos` | `ADMIN` | Escuelas, materias, profesores; fusionar |
 | `/admin/usuarios` | `ADMIN` | Usuarios, roles, asociación a profesor |

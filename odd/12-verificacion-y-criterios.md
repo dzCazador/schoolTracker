@@ -48,8 +48,8 @@
 ### Descarga y acceso
 
 - [ ] Sin sesión, ningún endpoint de documentos responde datos.
-- [ ] Un `MOSTRADOR` puede buscar y descargar, pero no cargar ni editar. Los intentos devuelven 403.
-- [ ] Un `PROFESOR` puede editar sus documentos y no los de otro. Intento ajeno: 403.
+- [ ] La cuenta de profesores (`PROFESOR`) puede buscar, descargar y cargar, pero no editar, agregar o quitar archivos, ni eliminar. Los intentos devuelven 403.
+- [ ] La cuenta del kiosco (`ADMIN`) puede editar, corregir y eliminar cualquier documento, y gestionar usuarios.
 - [ ] Solo `ADMIN` puede eliminar, fusionar y ver auditoría.
 - [ ] Una URL de descarga vencida (más de 5 minutos) devuelve error.
 - [ ] El bucket no tiene acceso público: una URL directa del objeto sin firma no funciona.
@@ -105,7 +105,7 @@ Criterio global: 18 de 20 casos correctos en la primera ejecución. Cada fallo s
 - [ ] Búsqueda de `mat 2026` devuelve resultados.
 - [ ] Descarga de un PDF desde el resultado.
 - [ ] Carga de un PDF de prueba, búsqueda de su título, y eliminación posterior (como `ADMIN`).
-- [ ] Ingreso con un `MOSTRADOR`: búsqueda y descarga funcionan, la carga no aparece en el menú.
+- [ ] Ingreso con la cuenta de profesores: búsqueda, descarga y carga funcionan; el menú no muestra administración ni edición.
 - [ ] `/health` responde.
 - [ ] Respaldo de base generado y restaurado en un proyecto de prueba.
 

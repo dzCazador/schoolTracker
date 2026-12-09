@@ -16,8 +16,8 @@ Una aplicación web con dos pantallas principales:
 | Usuario | Necesidad | Rol en la app |
 |---|---|---|
 | Bibliotecaria (dueña) | Encontrar y cargar rápido; administrar catálogos | `ADMIN` |
-| Alumno (en el mostrador) | Que la bibliotecaria encuentre su fotocopia en segundos | Uso indirecto, por `MOSTRADOR` |
-| Profesor (fase 2) | Subir sus propios materiales sin pasar por la librería | `PROFESOR` |
+| Alumno (en el mostrador) | Que la bibliotecaria encuentre su fotocopia en segundos | Uso indirecto, desde la cuenta del kiosco (`ADMIN`) |
+| Profesores | Subir sus materiales sin pasar por la librería | Cuenta compartida de profesores (`PROFESOR`, solo carga) |
 
 ## Objetivos medibles
 
@@ -33,7 +33,7 @@ Una aplicación web con dos pantallas principales:
 - Carga de uno o varios archivos por documento (PDF, DOCX, JPG, PNG).
 - Descarga de archivos desde el resultado, con enlace temporal.
 - Catálogos de escuelas, materias y profesores, con alta rápida desde el formulario.
-- Login por usuario, con roles `ADMIN`, `PROFESOR` y `MOSTRADOR`.
+- Login con dos cuentas compartidas: kiosco (`ADMIN`, corrige y administra) y profesores (`PROFESOR`, solo carga).
 - Importación única de la carpeta actual (`10`), con revisión manual de los casos dudosos.
 - Detección de duplicados exactos por hash.
 - Registro de auditoría de altas, cambios y bajas.

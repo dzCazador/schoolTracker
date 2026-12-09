@@ -4,7 +4,7 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 
 | # | Decisión | Default | Alternativas | Bloquea |
 |---|---|---|---|---|
-| 1 | ¿La búsqueda exige login o es abierta en el mostrador? | Exige login (cuenta `MOSTRADOR` compartida en el local) | Abierta en la red del local; abierta en internet (no recomendado: archivos de cátedra) | T-03, T-08 |
+| 1 | ¿La búsqueda exige login o es abierta en el mostrador? | Exige login (cuenta de kiosco `ADMIN`, compartida) | Abierta en la red del local; abierta en internet (no recomendado: archivos de cátedra) | T-03, T-08 |
 | 2 | ¿Dónde corre el backend? | Servicio Node gratuito tipo Render, con límites verificados al desplegar | Vercel con adaptador (frágil); VPS pago (sale del costo cero) | T-13 |
 | 3 | Región de Supabase | La más cercana a Argentina disponible en el panel | — | T-13 |
 | 4 | **Archivos sensibles** (CVs, fichas médicas, matrícula, salarios, actas, entrevistas) | Sacarlos de la carpeta de trabajo a un archivo privado y no importarlos. La app no los acepta | Importarlos en un bucket separado con acceso solo de `ADMIN` (más riesgo y más complejidad) | T-11 (importación) |
@@ -21,13 +21,13 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 
 ## Confirmaciones ya resueltas
 
-- **Cuentas de acceso (punto 1):** hay dos cuentas compartidas: una para el kiosco (rol `MOSTRADOR`, busca y descarga) y una para profesores. La cuenta de profesores **queda pendiente de definir cómo se atribuyen los documentos**, porque el modelo actual asume una cuenta por profesor (ver «Pendiente» abajo).
+- **Cuentas de acceso (punto 1):** dos cuentas compartidas. Kiosco (`ADMIN`): corrige, modifica, elimina y administra. Profesores (`PROFESOR`): solo carga, busca y descarga. Ver `07`.
+- **Atribución de la cuenta de profesores:** decidida. No hay atribución por persona; el profesor del documento se registra en `DocumentTeacher`, y la corrección la hace el kiosco.
 - **Backend (punto 2): Render.** Render no tiene región en Argentina ni en Sudamérica (opciones: Ohio, Virginia, Oregon, Frankfurt, Singapur). Ver punto de región abajo.
 - **Pautas institucionales (punto 13): se importan** como documentos `INSTITUCIONAL` asociados a la **escuela**, sin materia ni año lectivo ni curso. Reglas en `04` y `10`.
 
 ## Pendiente
 
-- **Cuenta compartida de profesores:** con una sola cuenta, `creadoPorId` ya no identifica al profesor, y no se puede limitar la edición a «lo propio» sin otra forma de atribución. Opciones a elegir: (a) la cuenta de profesores puede editar cualquier documento cargado por esa cuenta, y el profesor se indica con `DocumentTeacher`; (b) un login por profesor con su propia cuenta; (c) la cuenta compartida solo carga, y el admin revisa y publica.
 - **Región:** Supabase en São Paulo (`sa-east-1`), la más cercana a Argentina. Render en Virginia u Ohio, la más cercana a Sudamérica que ofrece Render. Backend en EE. UU. y base en Brasil implican varios viajes de red por consulta; hay que medirlo. Alternativa: base en Virginia junto al backend.
 
 - **Almacenamiento (punto 10): Supabase Storage**, bucket privado con URL firmada. Google Drive queda descartado para v1.

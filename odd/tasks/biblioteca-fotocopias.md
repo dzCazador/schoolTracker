@@ -13,7 +13,7 @@ Búsqueda inmediata en el mostrador y carga sin pasar por la librería. Costo ce
 - Búsqueda de texto libre sobre documentos activos (`05`).
 - Documentos con varias materias y varios cursos/años (`04`).
 - Carga de uno o varios archivos con alta rápida de catálogos (`06`).
-- Login con roles `ADMIN`, `PROFESOR`, `MOSTRADOR` (`07`).
+- Login con dos cuentas compartidas: kiosco (`ADMIN`) y profesores (`PROFESOR`, solo carga) (`07`).
 - Importación de la carpeta actual, dry-run primero (`10`).
 - Despliegue en Vercel, backend gratuito, Supabase (`11`).
 
