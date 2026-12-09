@@ -50,7 +50,7 @@ Ver `12-verificacion-y-criterios.md`. Resumen:
 
 Estado inicial: todas sin marcar. Ninguna tarea se marca sin evidencia observada.
 
-- [ ] T-01 Scaffold: `backend/` (Nest) y `frontend/` (Next) con las versiones de RHPro, `.env.example`, validación Joi, Swagger en `/api`, lint. Sin tests generados. Ruta: delegated direct (writer único para ambas apps).
+- [x] T-01 Scaffold: `backend/` (Nest) y `frontend/` (Next) con las versiones de RHPro, `.env.example`, validación Joi, Swagger en `/api`, lint. Sin tests generados. Ruta: delegated direct (writer único para ambas apps). Evidencia: backend `nest build` exit 0 y lint limpio; arranque sin `JWT_SECRET` falla nombrándolo; `/api` 200 con Swagger habilitado, 404 en producción; frontend build, lint y `tsc --noEmit` exit 0; cero archivos de test; sin `.env`. Desvíos: `PORT` y `STORAGE_PROVIDER` agregados; `DATABASE_URL` valida `postgresql://`. Pendiente: `npm audit` reporta vulnerabilidades (backend 6, frontend 1) a revisar antes de desplegar; Node local 24.14 y Nest pide ^24.15.
 - [ ] T-02 Modelo de datos: schema Prisma (`04`) y migración inicial, seed de escuelas. Ruta: delegated direct.
 - [ ] T-03 Auth y roles: login con argon2id, JWT, guard global, decorador `@Roles()`, throttling de login, usuario `ADMIN` inicial por consola, CRUD de usuarios (`07`, `08`). Ruta: delegated direct.
 - [ ] T-04 Catálogos: escuelas (lectura), materias y profesores con búsqueda normalizada, alta rápida con pendiente de revisión, fusión (`08`). Ruta: delegated direct.
