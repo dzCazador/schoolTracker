@@ -1,0 +1,87 @@
+# Feature: biblioteca-fotocopias
+
+## Objective
+App web para que la librería encuentre fotocopias y materiales de cátedra con una sola caja de búsqueda, y para cargar archivos con sus datos. Luego la carga se habilita a los profesores.
+
+## Problem
+El material está en carpetas de Windows por escuela y materia. Las carpetas no coinciden con la materia, los nombres son inconsistentes, hay duplicados y no hay forma de buscar por profesor o año. Encontrar un archivo tarda demasiado en el mostrador.
+
+## Why
+Búsqueda inmediata en el mostrador y carga sin pasar por la librería. Costo cero con los límites documentados.
+
+## Scope
+- Búsqueda de texto libre sobre documentos activos (`05`).
+- Documentos con varias materias y varios cursos/años (`04`).
+- Carga de uno o varios archivos con alta rápida de catálogos (`06`).
+- Login con roles `ADMIN`, `PROFESOR`, `MOSTRADOR` (`07`).
+- Importación de la carpeta actual, dry-run primero (`10`).
+- Despliegue en Vercel, backend gratuito, Supabase (`11`).
+
+## Out of scope
+- Impresión desde la app; cobro; stock; OCR; búsqueda en contenido de PDF; notificaciones; versionado de archivos. Ver `01`.
+- Tests generados por el agente (ver `decisiones-abiertas.md`, punto 6).
+- Archivos sensibles: no se importan ni se aceptan (`02`, `07`).
+
+## Constraints
+- Stack de RHPro: Next.js App Router, NestJS, Prisma, Tailwind, shadcn, sonner, Joi, Swagger.
+- Almacenamiento: Supabase por defecto; Drive como alternativa, decisión pendiente (`decisiones-abiertas.md`, punto 10). El código debe usar el puerto `StoragePort`.
+- Archivos nunca pasan por la API en la subida (límite de 4,5 MB en Vercel).
+- Carpeta original de `Fotocopias de Escuelas` nunca se modifica.
+- Declaración de cátedra obligatoria para guardar.
+- Respaldos fuera del proveedor (Supabase gratuito no respalda).
+- Los archivos de `Fotocopias de Escuelas` quedan fuera del repositorio de código.
+
+## Route declaration
+Por tarea, ver checklist. Regla general: escritura de 2 o más archivos no triviales va a un writer delegado; lectura previa a una escritura se delega junto con ella; builds y lint van a un worker de verificación.
+
+## Delivery forecast
+Estimación de líneas autoradas: ~3 500–5 000 entre backend, frontend y script de importación. Por encima del presupuesto de 400 líneas por tarea. Estrategia de entrega: `ask-on-risk` (default). Cada tarea se commitea por separado en la rama de la feature.
+
+## Acceptance criteria
+Ver `12-verificacion-y-criterios.md`. Resumen:
+- 18 de 20 casos de búsqueda correctos sobre el corpus real.
+- Documento con varias materias y cursos aparece en cada una.
+- Sin acceso a archivos sin sesión; URLs firmadas que vencen.
+- Importación con dry-run, sensibles excluidos, duplicados detectados, idempotente.
+- Build, lint y typecheck verdes en backend y frontend.
+- Respaldo de base probado.
+
+## Checklist
+
+Estado inicial: todas sin marcar. Ninguna tarea se marca sin evidencia observada.
+
+- [ ] T-01 Scaffold: `backend/` (Nest) y `frontend/` (Next) con las versiones de RHPro, `.env.example`, validación Joi, Swagger en `/api`, lint. Sin tests generados. Ruta: delegated direct (writer único para ambas apps).
+- [ ] T-02 Modelo de datos: schema Prisma (`04`) y migración inicial, seed de escuelas. Ruta: delegated direct.
+- [ ] T-03 Auth y roles: login con argon2id, JWT, guard global, decorador `@Roles()`, throttling de login, usuario `ADMIN` inicial por consola, CRUD de usuarios (`07`, `08`). Ruta: delegated direct.
+- [ ] T-04 Catálogos: escuelas (lectura), materias y profesores con búsqueda normalizada, alta rápida con pendiente de revisión, fusión (`08`). Ruta: delegated direct.
+- [ ] T-05 Subida de archivos: `StoragePort` con adaptador Supabase; borradores, URLs firmadas, confirmación con validación de firma y sha256 (`06`). Ruta: delegated direct. Bloqueada por decisión 10 y 11.
+- [ ] T-06 Búsqueda: `searchText` con normalización (`05`), búsqueda por tokens AND, orden de resultados, paginación, recálculo al cambiar catálogos. Ruta: delegated direct.
+- [ ] T-07 Descarga: URL firmada de 5 minutos, registro en auditoría, sin URLs en logs. Ruta: inline o delegated según tamaño final.
+- [ ] T-08 Frontend shell: login, `apiFetch`, menú por rol, guard de rutas, toasts, AlertDialog. Ruta: delegated direct.
+- [ ] T-09 Pantalla `/buscar`: caja única con debounce, resultados en tabla y tarjetas, estados de carga y vacío, filtros colapsados. Ruta: delegated direct.
+- [ ] T-10 Ficha `/documentos/[id]` y formulario `/cargar` con progreso por archivo, combobox con alta rápida, declaración de cátedra (`09`). Ruta: delegated direct.
+- [ ] T-11 Importación: script con dry-run, clasificación, exclusiones, `revision.csv`, `--apply` idempotente, `--desde-revision` (`10`). Ruta: delegated direct. Bloqueada por decisiones 4, 13.
+- [ ] T-12 Cola de revisión y administración: `/admin/revision`, `/admin/catalogos`, `/admin/usuarios`, `/admin/auditoria` (`09`). Ruta: delegated direct.
+- [ ] T-13 Despliegue: Supabase (proyecto, bucket privado), backend en servicio gratuito, frontend en Vercel, variables, CORS, `/health`. Ruta: inline para configuración, verificación por worker. Bloqueada por decisiones 2, 3, 10.
+- [ ] T-14 Respaldos y mantenimiento: export semanal de base documentado, copia de archivos, jobs de limpieza de borradores y purga, prueba de restauración (`07`, `11`). Ruta: inline.
+- [ ] T-15 Verificación final: builds, lint, typecheck, checklist de búsqueda (20 casos), checklist de acceso por rol, smoke en producción (`12`). Ruta: per-action worker.
+- [ ] T-16 Guía de uso breve para bibliotecaria y, luego, para profesores (carpeta `docs/`). Ruta: inline.
+
+## Progress
+- [x] Especificación ODD completa en `odd/` (12 documentos + decisiones). Sin código.
+- [ ] Decisiones abiertas confirmadas (`decisiones-abiertas.md`).
+
+## Verification evidence
+- Relevamiento del corpus con hash SHA-256: 102 archivos, 101,8 MB, 7 grupos de duplicados (8 copias sobrantes), 34 archivos sensibles identificados.
+- Límites gratuitos verificados en documentación pública: Vercel 4,5 MB de body; Supabase Free con 500 MB de base, 1 GB de storage, pausa por inactividad y sin respaldos automáticos; Drive: cuentas de servicio sin cuota propia, requieren Unidad compartida o OAuth de usuario.
+- Pendiente: verificar límites del servicio Node gratuito antes de T-13.
+
+## Open risks
+- Elección de Drive con una cuenta personal: pérdida o bloqueo de la cuenta afecta al corpus completo.
+- Tokens OAuth de Google en modo "Testing" pueden expirar a los pocos días.
+- Archivos sensibles: si se importan, el alcance de seguridad cambia.
+- Clasificación automática de materias y profesores: se confirma en revisión humana, no se asume.
+- Pausa de Supabase por inactividad.
+
+## Next step
+Confirmar las decisiones abiertas, sobre todo la 4 (archivos sensibles) y la 10 (almacenamiento). Con esas dos definidas se arranca T-01.

@@ -1,0 +1,25 @@
+# Source material (never versioned: PDFs, DOCX, personal data risk)
+Fotocopias de Escuelas/
+Fotocopias de Escuelas.rar
+
+# Dependencies and builds
+node_modules/
+dist/
+.next/
+out/
+coverage/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local storage / reports produced by the import script
+import-reports/
+*.log
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
