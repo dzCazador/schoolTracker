@@ -1,0 +1,233 @@
+// Source of truth: odd/04-modelo-de-datos.md
+// Index and constraint details that Prisma cannot express (pg_trgm GIN, NULLS NOT DISTINCT)
+// are appended as raw SQL in prisma/migrations/<timestamp>_init/migration.sql.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum DocumentType {
+  FOTOCOPIA
+  TRABAJO_PRACTICO
+  PROPUESTA
+  CRONOGRAMA
+  INSTITUCIONAL
+  OTRO
+}
+
+enum DocumentState {
+  PENDIENTE_CARGA
+  ACTIVO
+  EN_REVISION
+  ELIMINADO
+}
+
+enum UserRole {
+  ADMIN
+  PROFESOR
+  MOSTRADOR
+}
+
+enum StorageProvider {
+  SUPABASE
+  GOOGLE_DRIVE
+}
+
+enum AuditAction {
+  CREAR
+  MODIFICAR
+  ELIMINAR
+  DESCARGAR
+  LOGIN
+  FUSIONAR
+}
+
+model School {
+  id        String   @id @default(uuid())
+  nombre    String
+  sigla     String   @unique
+  activa    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  documentos Document[]
+  profesores TeacherSchool[]
+}
+
+model Subject {
+  id                String   @id @default(uuid())
+  nombre            String
+  nombreNormalizado String   @unique
+  pendienteRevision Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  documentos DocumentSubject[]
+}
+
+model Teacher {
+  id                  String   @id @default(uuid())
+  nombre              String?
+  apellido            String
+  nombreNormalizado   String   @default("")
+  apellidoNormalizado String
+  pendienteRevision   Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  escuelas   TeacherSchool[]
+  documentos DocumentTeacher[]
+  usuarios   User[]
+
+  @@unique([apellidoNormalizado, nombreNormalizado])
+}
+
+model TeacherSchool {
+  profesorId String
+  escuelaId  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  profesor Teacher @relation(fields: [profesorId], references: [id], onDelete: Restrict)
+  escuela  School  @relation(fields: [escuelaId], references: [id], onDelete: Restrict)
+
+  @@id([profesorId, escuelaId])
+  @@index([escuelaId])
+}
+
+model Document {
+  id                 String        @id @default(uuid())
+  titulo             String
+  descripcion        String?
+  escuelaId          String
+  tipo               DocumentType
+  estado             DocumentState
+  declaracionCatedra Boolean       @default(false)
+  searchText         String        @default("")
+  creadoPorId        String
+  actualizadoPorId   String
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  escuela        School @relation(fields: [escuelaId], references: [id], onDelete: Restrict)
+  creadoPor      User   @relation("DocumentoCreadoPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  actualizadoPor User   @relation("DocumentoActualizadoPor", fields: [actualizadoPorId], references: [id], onDelete: Restrict)
+
+  materias   DocumentSubject[]
+  profesores DocumentTeacher[]
+  cursos     DocumentCourse[]
+  archivos   DocumentFile[]
+
+  @@index([estado, escuelaId])
+  @@index([searchText])
+}
+
+model DocumentSubject {
+  documentoId String
+  materiaId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  documento Document @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  materia   Subject  @relation(fields: [materiaId], references: [id], onDelete: Restrict)
+
+  @@id([documentoId, materiaId])
+  @@index([materiaId])
+}
+
+model DocumentTeacher {
+  documentoId String
+  profesorId  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  documento Document @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  profesor  Teacher  @relation(fields: [profesorId], references: [id], onDelete: Restrict)
+
+  @@id([documentoId, profesorId])
+  @@index([profesorId])
+}
+
+model DocumentCourse {
+  id          String   @id @default(uuid())
+  documentoId String
+  anioLectivo Int
+  anioCursada String?
+  division    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  documento Document @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+
+  @@index([anioLectivo, anioCursada])
+}
+
+model DocumentFile {
+  id               String          @id @default(uuid())
+  documentoId      String
+  nombreOriginal   String
+  claveStorage     String          @unique
+  proveedorStorage StorageProvider
+  mimeType         String
+  tamanioBytes     Int
+  sha256           String          @db.Char(64)
+  orden            Int
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  documento Document @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+
+  @@index([documentoId])
+  @@index([sha256])
+}
+
+model User {
+  id            String    @id @default(uuid())
+  usuario       String    @unique
+  claveHash     String
+  rol           UserRole
+  profesorId    String?
+  activo        Boolean   @default(true)
+  ultimoLoginAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profesor Teacher? @relation(fields: [profesorId], references: [id], onDelete: Restrict)
+
+  documentosCreados      Document[] @relation("DocumentoCreadoPor")
+  documentosActualizados Document[] @relation("DocumentoActualizadoPor")
+  auditLogs              AuditLog[]
+
+  @@index([profesorId])
+}
+
+model AuditLog {
+  id        String      @id @default(uuid())
+  usuarioId String
+  accion    AuditAction
+  entidad   String
+  entidadId String
+  detalle   Json?
+  creadoAt  DateTime    @default(now())
+
+  usuario User @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([entidad, entidadId])
+  @@index([creadoAt])
+}
+
+model ImportRun {
+  id          String   @id @default(uuid())
+  modo        String
+  fecha       DateTime @default(now())
+  cantidades  Json
+  rutaReporte String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
