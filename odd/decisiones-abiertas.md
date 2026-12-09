@@ -21,6 +21,9 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 
 ## Confirmaciones ya resueltas
 
+- **Almacenamiento (punto 10): Supabase Storage**, bucket privado con URL firmada. Google Drive queda descartado para v1.
+- **Unicidad de sha256 (decisión de T-02): opción A.** `DocumentFile.documentoEliminado` lo mantiene el servicio al cambiar el estado del documento, y un índice único parcial `WHERE NOT "documentoEliminado"` lo impone en la base. Pendiente de implementar en el schema (T-02 correctivo) antes de T-05.
+
 - Un documento puede tener varias materias y varios cursos/años. Resuelto (`04`).
 - Documentos de una o varias materias y de uno o varios años. Resuelto (`04`).
 - Google Drive como almacenamiento. Viable, con las condiciones de `03`. Pendiente de elegir (punto 10).

@@ -90,6 +90,7 @@ Reglas:
 | `mimeType` | texto | Validado por firma de archivo (`06`) |
 | `tamanioBytes` | entero | Obligatorio |
 | `sha256` | texto (64) | Obligatorio. Único entre archivos de documentos no eliminados |
+| `documentoEliminado` | booleano | Default `false`. Lo mantiene el servicio en la misma transacción que cambia `Document.estado` a `ELIMINADO` (y lo revierte si se restaura). Existe para que el índice único parcial sea expresable en PostgreSQL, que no admite subconsultas en el predicado |
 | `orden` | entero | Orden en que se muestran |
 
 ### Usuario (`User`)
@@ -125,7 +126,7 @@ Registro de cada ejecución de la importación (`10`): fecha, modo (`dry-run` o 
 | `Document` | `searchText` (GIN con `pg_trgm`, o btree si no se usa trigram) | Búsqueda por substring (`05`) |
 | `Document` | `estado`, `escuelaId` | La búsqueda excluye `ELIMINADO` y `PENDIENTE_CARGA` |
 | `DocumentCourse` | `(anioLectivo, anioCursada)` | Filtros opcionales |
-| `DocumentFile` | `sha256` único parcial (solo documentos no eliminados) | Deduplicación |
+| `DocumentFile` | `sha256` único parcial `WHERE NOT "documentoEliminado"`, creado con SQL manual en la migración | Deduplicación (decisión A, ver `decisiones-abiertas.md`) |
 | `DocumentSubject`, `DocumentTeacher` | clave primaria compuesta + índice por el otro lado | Consultas en ambos sentidos |
 | `Subject` / `Teacher` | `nombreNormalizado` único | Evita duplicados en el alta rápida |
 | `AuditLog` | `(entidad, entidadId)` y `creadoAt` | Historial |
