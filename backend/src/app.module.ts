@@ -6,6 +6,7 @@ import { envSchema, envValidationOptions } from './config/env.validation.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
+import { CatalogosModule } from './catalogos/catalogos.module.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
 
@@ -26,6 +27,7 @@ import { RolesGuard } from './common/guards/roles.guard.js';
     PrismaModule,
     AuthModule,
     UsuariosModule,
+    CatalogosModule,
   ],
   providers: [
     {

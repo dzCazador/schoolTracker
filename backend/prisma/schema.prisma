@@ -65,10 +65,15 @@ model Subject {
   nombre            String
   nombreNormalizado String   @unique
   pendienteRevision Boolean  @default(false)
+  fusionadaEnId     String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  documentos DocumentSubject[]
+  fusionadaEn Subject?  @relation("SubjectFusion", fields: [fusionadaEnId], references: [id], onDelete: Restrict)
+  fusionadas  Subject[] @relation("SubjectFusion")
+  documentos  DocumentSubject[]
+
+  @@index([fusionadaEnId])
 }
 
 model Teacher {
@@ -78,14 +83,18 @@ model Teacher {
   nombreNormalizado   String   @default("")
   apellidoNormalizado String
   pendienteRevision   Boolean  @default(false)
+  fusionadaEnId       String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  escuelas   TeacherSchool[]
-  documentos DocumentTeacher[]
-  usuarios   User[]
+  fusionadaEn Teacher?  @relation("TeacherFusion", fields: [fusionadaEnId], references: [id], onDelete: Restrict)
+  fusionadas  Teacher[] @relation("TeacherFusion")
+  escuelas    TeacherSchool[]
+  documentos  DocumentTeacher[]
+  usuarios    User[]
 
   @@unique([apellidoNormalizado, nombreNormalizado])
+  @@index([fusionadaEnId])
 }
 
 model TeacherSchool {

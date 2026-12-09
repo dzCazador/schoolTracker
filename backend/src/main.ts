@@ -38,6 +38,7 @@ async function bootstrap(): Promise<void> {
         .addBearerAuth()
         .addTag('Autenticación', 'Acceso y sesión de usuarios')
         .addTag('Usuarios', 'Administración de cuentas y roles')
+        .addTag('Catálogos', 'Escuelas, materias y profesores')
         .build(),
     );
 
