@@ -37,6 +37,7 @@ export const envSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
 
   // --- Database (Supabase Postgres) -------------------------------------------
+  // DIRECT_URL is required for Prisma migrations (direct connection, no pooler).
   DATABASE_URL: Joi.string()
     .trim()
     .pattern(POSTGRES_URL, 'formato postgresql://usuario:clave@host:puerto/base')
@@ -44,8 +45,7 @@ export const envSchema = Joi.object({
   DIRECT_URL: Joi.string()
     .trim()
     .pattern(POSTGRES_URL, 'formato postgresql://usuario:clave@host:puerto/base')
-    .optional()
-    .allow(''),
+    .required(),
 
   // --- Authentication ---------------------------------------------------------
   JWT_SECRET: Joi.string().min(32).required(),

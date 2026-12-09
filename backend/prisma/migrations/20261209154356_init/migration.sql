@@ -122,6 +122,7 @@ CREATE TABLE "DocumentFile" (
     "mimeType" TEXT NOT NULL,
     "tamanioBytes" INTEGER NOT NULL,
     "sha256" CHAR(64) NOT NULL,
+    "documentoEliminado" BOOLEAN NOT NULL DEFAULT false,
     "orden" INTEGER NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

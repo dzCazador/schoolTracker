@@ -169,17 +169,18 @@ model DocumentCourse {
 }
 
 model DocumentFile {
-  id               String          @id @default(uuid())
-  documentoId      String
-  nombreOriginal   String
-  claveStorage     String          @unique
-  proveedorStorage StorageProvider
-  mimeType         String
-  tamanioBytes     Int
-  sha256           String          @db.Char(64)
-  orden            Int
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id                 String          @id @default(uuid())
+  documentoId        String
+  nombreOriginal     String
+  claveStorage       String          @unique
+  proveedorStorage   StorageProvider
+  mimeType           String
+  tamanioBytes       Int
+  sha256             String          @db.Char(64)
+  documentoEliminado Boolean         @default(false)
+  orden              Int
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
   documento Document @relation(fields: [documentoId], references: [id], onDelete: Cascade)
 
