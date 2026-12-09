@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+﻿import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -36,6 +36,8 @@ async function bootstrap(): Promise<void> {
         .setDescription('API de búsqueda y carga de fotocopias y materiales de cátedra.')
         .setVersion('1.0')
         .addBearerAuth()
+        .addTag('Autenticación', 'Acceso y sesión de usuarios')
+        .addTag('Usuarios', 'Administración de cuentas y roles')
         .build(),
     );
 
