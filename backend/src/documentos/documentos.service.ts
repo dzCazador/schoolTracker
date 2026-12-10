@@ -11,7 +11,7 @@
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { Prisma, type DocumentFile } from '@prisma/client';
-import { construirSearchText } from '../common/document-search-text.js';
+import { construirSearchText, recalcularSearchTextPorDocumentoId } from '../common/document-search-text.js';
 import {
   calcularSha256Hex,
   esMimePermitido,
@@ -27,6 +27,7 @@ import { STORAGE_PORT } from '../storage/storage-port.js';
 import type { StoragePort } from '../storage/storage-port.js';
 import type { BuscarDocumentosDto } from './dto/buscar-documentos.dto.js';
 import type { CrearBorradorDocumentoDto } from './dto/crear-borrador-documento.dto.js';
+import type { ActualizarDocumentoDto } from './dto/actualizar-documento.dto.js';
 
 const DOCUMENTO_RESUMEN_SELECT = {
   id: true,
@@ -485,6 +486,482 @@ export class DocumentosService {
       expiresAt: signed.expiresAt,
     };
   }
+
+  async actualizar(id: string, dto: ActualizarDocumentoDto, actorId: string) {
+    const hayCambios = dto.titulo !== undefined
+      || dto.descripcion !== undefined
+      || dto.tipo !== undefined
+      || dto.materiaIds !== undefined
+      || dto.cursos !== undefined
+      || dto.profesorIds !== undefined
+      || dto.palabrasClave !== undefined
+      || dto.escuelaId !== undefined;
+
+    if (!hayCambios) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Debés indicar al menos un campo para actualizar',
+      });
+    }
+
+    const existente = await this.prisma.document.findUnique({
+      where: { id },
+      select: {
+        ...DOCUMENTO_DETALLE_SELECT,
+        materias: { select: { materiaId: true } },
+        profesores: { select: { profesorId: true } },
+        cursos: { select: { anioLectivo: true, anioCursada: true, division: true } },
+      },
+    });
+
+    if (!existente || existente.estado === 'ELIMINADO') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    const titulo = dto.titulo !== undefined ? this.normalizarTitulo(dto.titulo) : existente.titulo;
+    const descripcion = dto.descripcion !== undefined
+      ? this.normalizarDescripcion(dto.descripcion)
+      : existente.descripcion;
+    const tipo = dto.tipo ?? existente.tipo;
+    const escuelaId = dto.escuelaId ?? existente.escuelaId;
+    const materiaIds = dto.materiaIds !== undefined
+      ? this.normalizarIds(dto.materiaIds, 'materias')
+      : existente.materias.map((m) => m.materiaId);
+    const profesorIds = dto.profesorIds !== undefined
+      ? this.normalizarIds(dto.profesorIds, 'profesores')
+      : existente.profesores.map((p) => p.profesorId);
+    const palabrasClave = dto.palabrasClave !== undefined
+      ? this.normalizarPalabrasClave(dto.palabrasClave)
+      : existente.palabrasClave;
+    const cursos = dto.cursos !== undefined
+      ? this.normalizarCursos(dto.cursos)
+      : existente.cursos.map((c) => ({ anioLectivo: c.anioLectivo, anioCursada: c.anioCursada, division: c.division }));
+
+    await this.validarReferencias(materiaIds, profesorIds, escuelaId);
+
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      if (dto.materiaIds !== undefined) {
+        await tx.documentSubject.deleteMany({ where: { documentoId: id } });
+      }
+      if (dto.profesorIds !== undefined) {
+        await tx.documentTeacher.deleteMany({ where: { documentoId: id } });
+      }
+      if (dto.cursos !== undefined) {
+        await tx.documentCourse.deleteMany({ where: { documentoId: id } });
+      }
+
+      await tx.document.update({
+        where: { id },
+        data: {
+          titulo,
+          descripcion,
+          tipo,
+          escuelaId,
+          palabrasClave,
+          actualizadoPorId: actorId,
+          ...(dto.materiaIds !== undefined
+            ? { materias: { create: materiaIds.map((materiaId) => ({ materiaId })) } }
+            : {}),
+          ...(dto.profesorIds !== undefined
+            ? { profesores: { create: profesorIds.map((profesorId) => ({ profesorId })) } }
+            : {}),
+          ...(dto.cursos !== undefined
+            ? {
+                cursos: {
+                  create: cursos.map((curso) => ({
+                    anioLectivo: curso.anioLectivo,
+                    anioCursada: curso.anioCursada,
+                    division: curso.division,
+                  })),
+                },
+              }
+            : {}),
+        },
+      });
+
+      await recalcularSearchTextPorDocumentoId(tx, id);
+      const documento = await tx.document.findUnique({
+        where: { id },
+        select: DOCUMENTO_DETALLE_SELECT,
+      });
+
+      await tx.auditLog.create({
+        data: {
+          usuarioId: actorId,
+          accion: 'MODIFICAR',
+          entidad: 'Document',
+          entidadId: id,
+          detalle: {
+            antes: {
+              titulo: existente.titulo,
+              descripcion: existente.descripcion,
+              tipo: existente.tipo,
+              escuelaId: existente.escuelaId,
+              materiaIds: existente.materias.map((m) => m.materiaId),
+              profesorIds: existente.profesores.map((p) => p.profesorId),
+              cursos: existente.cursos.map((c) => ({
+                anioLectivo: c.anioLectivo,
+                anioCursada: c.anioCursada,
+                division: c.division,
+              })),
+              palabrasClave: existente.palabrasClave,
+            },
+            despues: {
+              titulo,
+              descripcion,
+              tipo,
+              escuelaId,
+              materiaIds,
+              profesorIds,
+              cursos,
+              palabrasClave,
+            },
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      return documento;
+    }).catch((error) => this.manejarErrorPrisma(error));
+
+    if (!actualizado) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    return this.aDetalle(actualizado);
+  }
+
+  async marcarRevision(id: string, actorId: string, motivo?: string) {
+    const documento = await this.prisma.document.findUnique({
+      where: { id },
+      select: { id: true, estado: true },
+    });
+
+    if (!documento || documento.estado === 'ELIMINADO') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    if (documento.estado === 'EN_REVISION') {
+      return this.obtenerPorId(id);
+    }
+
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      await tx.document.update({
+        where: { id },
+        data: { estado: 'EN_REVISION', actualizadoPorId: actorId },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          usuarioId: actorId,
+          accion: 'MODIFICAR',
+          entidad: 'Document',
+          entidadId: id,
+          detalle: {
+            antes: { estado: documento.estado },
+            despues: { estado: 'EN_REVISION' },
+            motivo: motivo?.trim() || null,
+            accion: 'MARCAR_REVISION',
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      return tx.document.findUnique({
+        where: { id },
+        select: DOCUMENTO_DETALLE_SELECT,
+      });
+    }).catch((error) => this.manejarErrorPrisma(error));
+
+    if (!actualizado) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    return this.aDetalle(actualizado);
+  }
+
+  async eliminar(id: string, actorId: string) {
+    const documento = await this.prisma.document.findUnique({
+      where: { id },
+      select: { id: true, estado: true },
+    });
+
+    if (!documento) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    if (documento.estado === 'ELIMINADO') {
+      return { id: documento.id, estado: 'ELIMINADO' as const };
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.document.update({
+        where: { id },
+        data: { estado: 'ELIMINADO', actualizadoPorId: actorId },
+      });
+
+      await tx.documentFile.updateMany({
+        where: { documentoId: id },
+        data: { documentoEliminado: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          usuarioId: actorId,
+          accion: 'ELIMINAR',
+          entidad: 'Document',
+          entidadId: id,
+          detalle: {
+            antes: { estado: documento.estado },
+            despues: { estado: 'ELIMINADO' },
+          } as Prisma.InputJsonValue,
+        },
+      });
+    }).catch((error) => this.manejarErrorPrisma(error));
+
+    return { id, estado: 'ELIMINADO' as const };
+  }
+
+  async fusionar(origenId: string, destinoId: string, actorId: string) {
+    if (origenId === destinoId) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'El documento de origen y destino deben ser distintos',
+      });
+    }
+
+    const [origen, destino] = await Promise.all([
+      this.prisma.document.findUnique({
+        where: { id: origenId },
+        select: { id: true, estado: true, titulo: true },
+      }),
+      this.prisma.document.findUnique({
+        where: { id: destinoId },
+        select: { id: true, estado: true, titulo: true },
+      }),
+    ]);
+
+    if (!origen) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Documento de origen no encontrado' });
+    }
+    if (!destino) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Documento de destino no encontrado' });
+    }
+    if (origen.estado === 'ELIMINADO') {
+      throw new ConflictException({ code: 'VALIDATION_FAILED', message: 'El documento de origen está eliminado' });
+    }
+    if (destino.estado === 'ELIMINADO') {
+      throw new ConflictException({ code: 'VALIDATION_FAILED', message: 'El documento de destino está eliminado' });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const [archivosOrigen, archivosDestino, materiasOrigen, materiasDestino, profesoresOrigen, profesoresDestino, cursosOrigen, cursosDestino] = await Promise.all([
+        tx.documentFile.findMany({
+          where: { documentoId: origenId },
+          select: { id: true, sha256: true, documentoEliminado: true },
+          orderBy: { orden: 'asc' },
+        }),
+        tx.documentFile.findMany({
+          where: { documentoId: destinoId, documentoEliminado: false },
+          select: { sha256: true, orden: true },
+        }),
+        tx.documentSubject.findMany({ where: { documentoId: origenId }, select: { materiaId: true } }),
+        tx.documentSubject.findMany({ where: { documentoId: destinoId }, select: { materiaId: true } }),
+        tx.documentTeacher.findMany({ where: { documentoId: origenId }, select: { profesorId: true } }),
+        tx.documentTeacher.findMany({ where: { documentoId: destinoId }, select: { profesorId: true } }),
+        tx.documentCourse.findMany({
+          where: { documentoId: origenId },
+          select: { anioLectivo: true, anioCursada: true, division: true },
+        }),
+        tx.documentCourse.findMany({
+          where: { documentoId: destinoId },
+          select: { anioLectivo: true, anioCursada: true, division: true },
+        }),
+      ]);
+
+      const destinoSha = new Set(archivosDestino.map((a) => a.sha256));
+      let maxOrden = archivosDestino.reduce((max, a) => Math.max(max, a.orden), -1);
+      let archivosMovidos = 0;
+      let archivosDuplicados = 0;
+
+      for (const archivo of archivosOrigen) {
+        if (archivo.documentoEliminado) {
+          continue;
+        }
+        if (destinoSha.has(archivo.sha256)) {
+          await tx.documentFile.update({
+            where: { id: archivo.id },
+            data: { documentoEliminado: true },
+          });
+          archivosDuplicados += 1;
+          continue;
+        }
+        maxOrden += 1;
+        await tx.documentFile.update({
+          where: { id: archivo.id },
+          data: { documentoId: destinoId, orden: maxOrden, documentoEliminado: false },
+        });
+        destinoSha.add(archivo.sha256);
+        archivosMovidos += 1;
+      }
+
+      const destinoMateriaIds = new Set(materiasDestino.map((m) => m.materiaId));
+      const materiasMover = materiasOrigen.filter((m) => !destinoMateriaIds.has(m.materiaId));
+      const materiasDuplicadas = materiasOrigen.filter((m) => destinoMateriaIds.has(m.materiaId));
+      if (materiasMover.length > 0) {
+        await tx.documentSubject.createMany({
+          data: materiasMover.map((m) => ({ documentoId: destinoId, materiaId: m.materiaId })),
+          skipDuplicates: true,
+        });
+      }
+      if (materiasOrigen.length > 0) {
+        await tx.documentSubject.deleteMany({ where: { documentoId: origenId } });
+      }
+
+      const destinoProfesorIds = new Set(profesoresDestino.map((p) => p.profesorId));
+      const profesoresMover = profesoresOrigen.filter((p) => !destinoProfesorIds.has(p.profesorId));
+      const profesoresDuplicados = profesoresOrigen.filter((p) => destinoProfesorIds.has(p.profesorId));
+      if (profesoresMover.length > 0) {
+        await tx.documentTeacher.createMany({
+          data: profesoresMover.map((p) => ({ documentoId: destinoId, profesorId: p.profesorId })),
+          skipDuplicates: true,
+        });
+      }
+      if (profesoresOrigen.length > 0) {
+        await tx.documentTeacher.deleteMany({ where: { documentoId: origenId } });
+      }
+
+      const cursoClave = (c: { anioLectivo: number; anioCursada: string | null; division: string | null }) =>
+        `${c.anioLectivo}|${c.anioCursada ?? ''}|${c.division ?? ''}`;
+      const destinoCursoKeys = new Set(cursosDestino.map(cursoClave));
+      const cursosMover = cursosOrigen.filter((c) => !destinoCursoKeys.has(cursoClave(c)));
+      const cursosDuplicados = cursosOrigen.filter((c) => destinoCursoKeys.has(cursoClave(c)));
+      if (cursosMover.length > 0) {
+        await tx.documentCourse.createMany({
+          data: cursosMover.map((c) => ({
+            documentoId: destinoId,
+            anioLectivo: c.anioLectivo,
+            anioCursada: c.anioCursada,
+            division: c.division,
+          })),
+        });
+      }
+      if (cursosOrigen.length > 0) {
+        await tx.documentCourse.deleteMany({ where: { documentoId: origenId } });
+      }
+
+      await tx.document.update({
+        where: { id: origenId },
+        data: { estado: 'ELIMINADO', actualizadoPorId: actorId },
+      });
+      await tx.documentFile.updateMany({
+        where: { documentoId: origenId },
+        data: { documentoEliminado: true },
+      });
+
+      await tx.document.update({
+        where: { id: destinoId },
+        data: { actualizadoPorId: actorId },
+      });
+
+      const searchText = await this.construirSearchTextDeDocumento(tx, destinoId);
+      await tx.document.update({
+        where: { id: destinoId },
+        data: { searchText },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          usuarioId: actorId,
+          accion: 'FUSIONAR',
+          entidad: 'Document',
+          entidadId: origenId,
+          detalle: {
+            origenId,
+            destinoId,
+            archivosMovidos,
+            archivosDuplicados,
+            materiasReasignadas: materiasMover.length,
+            materiasDuplicadas: materiasDuplicadas.length,
+            profesoresReasignados: profesoresMover.length,
+            profesoresDuplicados: profesoresDuplicados.length,
+            cursosReasignados: cursosMover.length,
+            cursosDuplicados: cursosDuplicados.length,
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      return {
+        origenId,
+        destinoId,
+        archivosMovidos,
+        archivosDuplicados,
+        materiasReasignadas: materiasMover.length,
+        materiasDuplicadas: materiasDuplicadas.length,
+        profesoresReasignados: profesoresMover.length,
+        profesoresDuplicados: profesoresDuplicados.length,
+        cursosReasignados: cursosMover.length,
+        cursosDuplicados: cursosDuplicados.length,
+      };
+    }).catch((error) => this.manejarErrorPrisma(error));
+  }
+
+  async listarRevision() {
+    const [documentos, materias, profesores] = await Promise.all([
+      this.prisma.document.findMany({
+        where: { estado: 'EN_REVISION' },
+        select: {
+          id: true,
+          titulo: true,
+          tipo: true,
+          estado: true,
+          updatedAt: true,
+          escuela: { select: { id: true, nombre: true, sigla: true } },
+          materias: {
+            select: { materia: { select: { id: true, nombre: true } } },
+            orderBy: { materia: { nombre: 'asc' as const } },
+          },
+          cursos: {
+            select: { anioLectivo: true, anioCursada: true, division: true },
+            orderBy: [{ anioLectivo: 'desc' as const }, { anioCursada: 'asc' as const }, { division: 'asc' as const }],
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      this.prisma.subject.findMany({
+        where: { pendienteRevision: true, fusionadaEnId: null },
+        select: { id: true, nombre: true, nombreNormalizado: true, pendienteRevision: true, createdAt: true, updatedAt: true },
+        orderBy: { nombre: 'asc' },
+      }),
+      this.prisma.teacher.findMany({
+        where: { pendienteRevision: true, fusionadaEnId: null },
+        select: {
+          id: true,
+          nombre: true,
+          apellido: true,
+          nombreNormalizado: true,
+          apellidoNormalizado: true,
+          pendienteRevision: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: [{ apellido: 'asc' }, { nombre: 'asc' }],
+      }),
+    ]);
+
+    return {
+      documentos: documentos.map((d) => ({
+        id: d.id,
+        titulo: d.titulo,
+        tipo: d.tipo,
+        estado: d.estado,
+        updatedAt: d.updatedAt,
+        escuela: d.escuela,
+        materias: d.materias.map((m) => m.materia),
+        cursos: d.cursos,
+      })),
+      materias,
+      profesores,
+    };
+  }
   private async verificarArchivoSubido(documentoId: string, archivo: DocumentFile): Promise<void> {
     let objeto: { bytes: Buffer; size: number };
     try {
@@ -633,7 +1110,7 @@ export class DocumentosService {
 
     return resultado;
   }
-  private normalizarCursos(cursos: CrearBorradorDocumentoDto['cursos']): CursoNormalizado[] {
+  private normalizarCursos(cursos: Array<{ anioLectivo: number; anioCursada?: string; division?: string }>): CursoNormalizado[] {
     const anioMaximo = new Date().getFullYear() + 1;
     const normalizados = cursos.map((curso) => {
       if (!Number.isInteger(curso.anioLectivo) || curso.anioLectivo < 2000 || curso.anioLectivo > anioMaximo) {

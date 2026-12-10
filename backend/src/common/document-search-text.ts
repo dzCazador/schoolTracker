@@ -82,7 +82,7 @@ const DOCUMENTO_SEARCH_SELECT = {
   materias: { select: { materia: { select: { nombre: true } } } },
   profesores: { select: { profesor: { select: { apellido: true, nombre: true } } } },
   cursos: { select: { anioLectivo: true, anioCursada: true, division: true } },
-  archivos: { select: { nombreOriginal: true } },
+  archivos: { select: { nombreOriginal: true }, where: { documentoEliminado: false } },
 } as const;
 
 type DocumentoSearchRow = Prisma.DocumentGetPayload<{ select: typeof DOCUMENTO_SEARCH_SELECT }>;
