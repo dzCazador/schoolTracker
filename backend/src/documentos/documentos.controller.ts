@@ -80,6 +80,17 @@ export class DocumentosController {
     return { success: true, data };
   }
 
+  @Post(':id/publicar')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Publica un documento en revisión y lo vuelve a estado activo' })
+  async publicar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: UsuarioAutenticado,
+  ) {
+    const data = await this.documentos.publicar(id, actor.sub);
+    return { success: true, data };
+  }
+
   @Delete(':id')
   @Roles('ADMIN')
   @ApiOperation({ summary: 'Realiza la baja lógica de un documento' })

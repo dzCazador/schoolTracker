@@ -678,6 +678,62 @@ export class DocumentosService {
     return this.aDetalle(actualizado);
   }
 
+  async publicar(id: string, actorId: string) {
+    const documento = await this.prisma.document.findUnique({
+      where: { id },
+      select: { id: true, estado: true },
+    });
+
+    if (!documento || documento.estado === 'ELIMINADO') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    if (documento.estado === 'ACTIVO') {
+      return this.obtenerPorId(id);
+    }
+
+    if (documento.estado !== 'EN_REVISION') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Solo se puede publicar un documento en revisión',
+      });
+    }
+
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      await tx.document.update({
+        where: { id },
+        data: { estado: 'ACTIVO', actualizadoPorId: actorId },
+      });
+
+      await recalcularSearchTextPorDocumentoId(tx, id);
+
+      await tx.auditLog.create({
+        data: {
+          usuarioId: actorId,
+          accion: 'MODIFICAR',
+          entidad: 'Document',
+          entidadId: id,
+          detalle: {
+            antes: { estado: documento.estado },
+            despues: { estado: 'ACTIVO' },
+            accion: 'PUBLICAR',
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      return tx.document.findUnique({
+        where: { id },
+        select: DOCUMENTO_DETALLE_SELECT,
+      });
+    }).catch((error) => this.manejarErrorPrisma(error));
+
+    if (!actualizado) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
+    }
+
+    return this.aDetalle(actualizado);
+  }
+
   async eliminar(id: string, actorId: string) {
     const documento = await this.prisma.document.findUnique({
       where: { id },
