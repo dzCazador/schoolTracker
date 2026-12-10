@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { KeepAlive } from "../components/keep-alive";
 import { RequireAuth } from "../components/role-guard";
 import { useAuth } from "../providers/auth-provider";
 import type { UserRole } from "../services/session";
@@ -34,6 +35,7 @@ function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 md:flex">
+      <KeepAlive />
       <aside className="border-b border-slate-200 bg-white md:min-h-screen md:w-64 md:border-b-0 md:border-r">
         <div className="border-b border-slate-200 px-4 py-4">
           <p className="text-sm font-semibold text-slate-900">Biblioteca de fotocopias</p>
