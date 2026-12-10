@@ -29,10 +29,10 @@ export class DocumentosController {
   }
 
   @Post(':id/confirmar')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'PROFESOR')
   @ApiOperation({ summary: 'Confirma la carga de un borrador y activa el documento' })
   async confirmar(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: UsuarioAutenticado) {
-    const data = await this.documentos.confirmar(id, actor.sub);
+    const data = await this.documentos.confirmar(id, actor);
     return { success: true, data };
   }
 

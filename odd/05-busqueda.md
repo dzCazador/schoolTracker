@@ -17,8 +17,11 @@ Cada documento tiene un campo derivado `searchText` que concatena, normalizado:
 | Año lectivo y cursos (todas las filas) | "2026", "2° A", "2 A", "todas las divisiones" |
 | Tipo | "trabajo práctico" |
 | Nombre original de cada archivo | "IFCA 2A 2026 matematica" |
+| Palabras clave del documento | "Geometría", "funciones" |
 
 Por eso buscar `2026 mat` encuentra un documento de Matemática de 2026 aunque el título no diga nada de eso.
+
+Las palabras clave se cargan a mano. La extracción automática de sugerencias desde la primera página es una decisión separada y pendiente (solo si el PDF tiene texto; los PDF escaneados nunca pasan por OCR).
 
 ## Normalización (aplicada igual al guardar y al buscar)
 

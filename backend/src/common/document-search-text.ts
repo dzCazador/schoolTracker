@@ -21,6 +21,7 @@ export interface DocumentoParaSearchText {
   profesores: Array<{ apellido: string; nombre: string | null }>;
   cursos: Array<{ anioLectivo: number; anioCursada: string | null; division: string | null }>;
   archivos: Array<{ nombreOriginal: string }>;
+  palabrasClave?: string[];
 }
 
 export function construirSearchText(documento: DocumentoParaSearchText): string {
@@ -60,6 +61,10 @@ export function construirSearchText(documento: DocumentoParaSearchText): string 
 
   partes.push(TIPO_LABELS[documento.tipo] ?? documento.tipo);
 
+  for (const palabraClave of documento.palabrasClave ?? []) {
+    partes.push(palabraClave);
+  }
+
   for (const archivo of documento.archivos) {
     partes.push(archivo.nombreOriginal);
   }
@@ -72,6 +77,7 @@ const DOCUMENTO_SEARCH_SELECT = {
   titulo: true,
   descripcion: true,
   tipo: true,
+  palabrasClave: true,
   escuela: { select: { nombre: true, sigla: true } },
   materias: { select: { materia: { select: { nombre: true } } } },
   profesores: { select: { profesor: { select: { apellido: true, nombre: true } } } },
@@ -91,6 +97,7 @@ function aDocumentoParaSearchText(row: DocumentoSearchRow): DocumentoParaSearchT
     profesores: row.profesores.map((p) => p.profesor),
     cursos: row.cursos,
     archivos: row.archivos,
+    palabrasClave: row.palabrasClave,
   };
 }
 

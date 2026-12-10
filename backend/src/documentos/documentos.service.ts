@@ -1,6 +1,7 @@
 ﻿import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   Inject,
   Injectable,
@@ -60,6 +61,7 @@ const DOCUMENTO_DETALLE_SELECT = {
   tipo: true,
   estado: true,
   declaracionCatedra: true,
+  palabrasClave: true,
   escuelaId: true,
   creadoPorId: true,
   actualizadoPorId: true,
@@ -188,6 +190,7 @@ export class DocumentosService {
     const cursos = this.normalizarCursos(dto.cursos);
     const materiaIds = this.normalizarIds(dto.materiaIds, 'materias');
     const profesorIds = this.normalizarIds(dto.profesorIds ?? [], 'profesores');
+    const palabrasClave = this.normalizarPalabrasClave(dto.palabrasClave);
     const archivos = this.normalizarArchivos(dto.archivos);
 
     await this.validarReferencias(materiaIds, profesorIds, dto.escuelaId);
@@ -230,6 +233,7 @@ export class DocumentosService {
         profesores,
         cursos,
         archivos: archivosConId.map((a) => ({ nombreOriginal: a.nombreOriginal })),
+        palabrasClave,
       });
 
       const documento = await tx.document.create({
@@ -241,6 +245,7 @@ export class DocumentosService {
           tipo: dto.tipo,
           estado: 'PENDIENTE_CARGA',
           declaracionCatedra: true,
+          palabrasClave,
           searchText,
           creadoPorId: actorId,
           actualizadoPorId: actorId,
@@ -311,7 +316,7 @@ export class DocumentosService {
       archivos: archivosRespuesta,
     };
   }
-  async confirmar(id: string, actorId: string) {
+  async confirmar(id: string, actor: { sub: string; rol: 'ADMIN' | 'PROFESOR' }) {
     const documento = await this.prisma.document.findUnique({
       where: { id },
       include: {
@@ -327,6 +332,12 @@ export class DocumentosService {
     }
     if (documento.estado !== 'PENDIENTE_CARGA') {
       throw new ConflictException({ code: 'INVALID_STATE', message: 'Solo se puede confirmar un documento pendiente de carga' });
+    }
+    if (actor.rol === 'PROFESOR' && documento.creadoPorId !== actor.sub) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Solo podés confirmar borradores que creaste',
+      });
     }
     if (documento.archivos.length === 0) {
       throw new UnprocessableEntityException({ code: 'UPLOAD_INCOMPLETE', message: 'El documento no tiene archivos para confirmar' });
@@ -365,7 +376,7 @@ export class DocumentosService {
         where: { id: documento.id },
         data: {
           estado: 'ACTIVO',
-          actualizadoPorId: actorId,
+          actualizadoPorId: actor.sub,
         },
       });
 
@@ -377,7 +388,7 @@ export class DocumentosService {
 
       await tx.auditLog.create({
         data: {
-          usuarioId: actorId,
+          usuarioId: actor.sub,
           accion: 'MODIFICAR',
           entidad: 'Document',
           entidadId: documento.id,
@@ -590,6 +601,38 @@ export class DocumentosService {
     }
     return normalizado;
   }
+
+  private normalizarPalabrasClave(palabrasClave?: string[]): string[] {
+    if (!palabrasClave || palabrasClave.length === 0) return [];
+
+    const vistas = new Set<string>();
+    const resultado: string[] = [];
+
+    for (const palabra of palabrasClave) {
+      const normalizada = palabra.trim().replace(/\s+/g, ' ');
+      if (!normalizada) continue;
+      if (normalizada.length < 2 || normalizada.length > 60) {
+        throw new BadRequestException({
+          code: 'VALIDATION_FAILED',
+          message: 'Cada palabra clave debe tener entre 2 y 60 caracteres',
+        });
+      }
+
+      const clave = normalizada.toLocaleLowerCase('es-AR');
+      if (vistas.has(clave)) continue;
+      vistas.add(clave);
+      resultado.push(normalizada);
+    }
+
+    if (resultado.length > 15) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Podés cargar hasta 15 palabras clave',
+      });
+    }
+
+    return resultado;
+  }
   private normalizarCursos(cursos: CrearBorradorDocumentoDto['cursos']): CursoNormalizado[] {
     const anioMaximo = new Date().getFullYear() + 1;
     const normalizados = cursos.map((curso) => {
@@ -696,6 +739,7 @@ export class DocumentosService {
         titulo: true,
         descripcion: true,
         tipo: true,
+        palabrasClave: true,
         escuela: { select: { nombre: true, sigla: true } },
         materias: { select: { materia: { select: { nombre: true } } } },
         profesores: { select: { profesor: { select: { apellido: true, nombre: true } } } },
@@ -717,6 +761,7 @@ export class DocumentosService {
       profesores: row.profesores.map((p) => p.profesor),
       cursos: row.cursos,
       archivos: row.archivos,
+      palabrasClave: row.palabrasClave,
     });
   }
 
@@ -728,6 +773,7 @@ export class DocumentosService {
       tipo: row.tipo,
       estado: row.estado,
       declaracionCatedra: row.declaracionCatedra,
+      palabrasClave: row.palabrasClave,
       escuelaId: row.escuelaId,
       creadoPorId: row.creadoPorId,
       actualizadoPorId: row.actualizadoPorId,

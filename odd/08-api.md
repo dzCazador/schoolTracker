@@ -31,9 +31,9 @@ El alta rÃ¡pida desde el formulario de carga usa `POST` y devuelve el catÃ¡l
 | MÃ©todo | Ruta | Acceso | DescripciÃ³n |
 |---|---|---|---|
 | GET | `/documentos/buscar?q=&anioLectivo=&curso=&division=&limit=&offset=` | Todos | BÃºsqueda de texto libre (`05`) con filtros opcionales por año lectivo, curso y división. Devuelve resultados resumidos y `meta.total` |
-| GET | `/documentos/:id` | Todos | Ficha completa: materias, cursos, profesores, archivos (sin URLs) |
+| GET | `/documentos/:id` | Todos | Ficha completa: materias, cursos, profesores, palabras clave, archivos (sin URLs) |
 | POST | `/documentos/borradores` | `PROFESOR` o `ADMIN` | Crea documento `PENDIENTE_CARGA` con metadatos y lista de archivos. Devuelve URLs de subida firmadas (o sesiÃ³n de Drive) |
-| POST | `/documentos/:id/confirmar` | `ADMIN` | Verifica archivos subidos y pasa a `ACTIVO` |
+| POST | `/documentos/:id/confirmar` | `PROFESOR` o `ADMIN` | Verifica archivos subidos y pasa a `ACTIVO`. Un `PROFESOR` solo puede confirmar borradores que creó |
 | PATCH | `/documentos/:id` | `ADMIN` | Modifica metadatos, materias, cursos y profesores |
 | POST | `/documentos/:id/archivos` | `ADMIN` | Agrega archivos (mismo flujo de dos pasos) |
 | DELETE | `/documentos/:id/archivos/:archivoId` | `ADMIN` | Quita un archivo |
@@ -70,6 +70,7 @@ Campos (validados con class-validator):
 | `materiaIds` | Array de 1 o mÃ¡s UUID |
 | `cursos` | Array de 1 o mÃ¡s `{ anioLectivo, anioCursada?, division? }`, sin duplicados. `division` requiere `anioCursada`; `division = null` con `anioCursada` informado significa todas las divisiones del curso |
 | `profesorIds` | Array opcional de UUID |
+| `palabrasClave` | Opcional. Array de hasta 15 textos (2 a 60 caracteres cada uno), sin duplicados por mayúscula/minúscula |
 | `declaracionCatedra` | Debe ser `true` |
 | `archivos` | Array de 1 a 10 `{ nombre, tamanioBytes, mimeType, sha256 }` |
 

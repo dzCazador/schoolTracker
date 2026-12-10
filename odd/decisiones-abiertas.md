@@ -20,6 +20,8 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 | 14 | Significado de "IFCA" en los nombres | Se guarda como texto buscable, sin campo propio | Campo de programa (requiere confirmar qué es) | T-02 |
 | 15 | División vacía y filtros por curso/división | Confirmado por usuario: división vacía = todas las divisiones del curso; filtros estructurados por año lectivo, curso y división en búsqueda | — | T-02, T-05, T-09 |
 | 16 | Despliegue y forma de entrega | Confirmado por usuario: un solo servicio en Render (API + frontend estático exportado por Next); la ficha usa `/documentos?id=<uuid>` (sin segmento dinámico). Vercel descartado. | Frontend separado en Vercel | T-08, T-10, T-13 |
+| 17 | Palabras clave del documento | Confirmado por usuario: campo manual (hasta 15), indexado en la búsqueda; sugerencias desde la primera página solo si el PDF tiene texto, sin OCR (pendiente medir corpus) | Extracción automática en v1; OCR | T-05, T-06, T-09, T-10 |
+| 18 | Confirmación de cargas | Confirmado por usuario: PROFESOR y ADMIN pueden confirmar; el ADMIN puede dar de baja o deshabilitar después. Un PROFESOR solo confirma borradores que creó | Solo ADMIN confirma | T-05, T-08 |
 
 ## Confirmaciones ya resueltas
 

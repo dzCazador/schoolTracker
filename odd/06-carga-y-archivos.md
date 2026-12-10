@@ -35,7 +35,7 @@ Los archivos van directo al almacenamiento. Así la API no carga con binarios gr
    - Si existe: `409 DUPLICATE_FILE` con el id del documento existente. El formulario muestra el enlace y no sube nada.
    - Si no existe: crea el documento en `PENDIENTE_CARGA` y devuelve, por archivo, una **URL de subida firmada** de vida corta (10 minutos).
 2. **Subir**: el navegador sube cada archivo a esa URL con progreso visible por archivo. Fallos parciales no bloquean a los demás.
-3. **Confirmar**: el navegador llama a `confirmar`. La API comprueba que el objeto existe, que el tamaño coincide, que la firma es válida (lee los primeros bytes) y que el sha256 sigue sin duplicar. Si todo está bien, el documento pasa a `ACTIVO` y entra a la búsqueda.
+3. **Confirmar**: el navegador llama a `confirmar`. La API comprueba que el objeto existe, que el tamaño coincide, que la firma es válida (lee los primeros bytes) y que el sha256 sigue sin duplicar. Si todo está bien, el documento pasa a `ACTIVO` y entra a la búsqueda. La confirmación de un profesor activa el documento directamente; el ADMIN puede deshabilitarlo o eliminarlo después.
 
 Si el usuario cierra la pestaña a mitad de camino, el documento queda en `PENDIENTE_CARGA`. Un job de limpieza (diario) borra borradores de más de 24 horas y sus objetos huérfanos.
 

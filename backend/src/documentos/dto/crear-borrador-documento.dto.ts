@@ -108,6 +108,18 @@ export class CrearBorradorDocumentoDto {
   @IsUUID('4', { each: true, message: 'Uno de los profesores seleccionados no es válido' })
   profesorIds?: string[];
 
+  @ApiPropertyOptional({
+    description: 'Palabras clave manuales del documento',
+    type: [String],
+    example: ['Geometría', '1er año'],
+  })
+  @IsOptional()
+  @IsArray({ message: 'Las palabras clave deben enviarse como una lista' })
+  @ArrayMaxSize(15, { message: 'Podés cargar hasta 15 palabras clave' })
+  @IsString({ each: true, message: 'Cada palabra clave debe ser texto' })
+  @Length(2, 60, { each: true, message: 'Cada palabra clave debe tener entre 2 y 60 caracteres' })
+  palabrasClave?: string[];
+
   @ApiProperty({ description: 'Declaración de material de cátedra', example: true })
   @IsBoolean({ message: 'La declaración de cátedra debe ser verdadera o falsa' })
   @Equals(true, { message: 'Debés confirmar que el material es de cátedra y no contiene datos personales' })

@@ -54,6 +54,7 @@ Relación con escuelas: un profesor puede dar clase en varias escuelas (`Teacher
 | `tipo` | enum | `FOTOCOPIA`, `TRABAJO_PRACTICO`, `PROPUESTA`, `CRONOGRAMA`, `INSTITUCIONAL`, `OTRO` |
 | `estado` | enum | `PENDIENTE_CARGA`, `ACTIVO`, `EN_REVISION`, `ELIMINADO` |
 | `declaracionCatedra` | booleano | `true` cuando el uploader confirma que es material de cátedra (`07`) |
+| `palabrasClave` | texto[] | Opcional. Hasta 15 ítems, cada uno de 2 a 60 caracteres (recortados, sin duplicados por mayúscula/minúscula). Se indexa en `searchText` (`05`) |
 | `searchText` | texto | Derivado y mantenido por el servicio (`05`). Indexado |
 | `creadoPorId` | FK `User` | Obligatorio |
 | `actualizadoPorId` | FK `User` | Obligatorio |

@@ -118,6 +118,7 @@ model Document {
   tipo               DocumentType
   estado             DocumentState
   declaracionCatedra Boolean       @default(false)
+  palabrasClave      String[]      @default([])
   searchText         String        @default("")
   creadoPorId        String
   actualizadoPorId   String
