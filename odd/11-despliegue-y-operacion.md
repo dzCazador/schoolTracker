@@ -49,7 +49,9 @@ Todas se validan con Joi al arranque, con `allowUnknown: true`. Si falta una obl
    - Region: **Oregon**
    - Plan: **Free**
    - Runtime: **Node**
-   - Build command: `npm --prefix frontend ci && npm --prefix frontend run build && npm --prefix backend ci && npx --prefix backend prisma generate && npm --prefix backend run build`
+   - Build command: `npm --prefix frontend ci --include=dev && npm --prefix frontend run build && cd backend && npm ci --include=dev && npx prisma generate && npm run build`
+   - `--include=dev` es obligatorio: Render define `NODE_ENV=production` y `npm ci` omitiría `@nestjs/cli`, `prisma` y `typescript`, que el build necesita. Verificado localmente con `NODE_ENV=production`: exit 0, deja `backend/dist/main.js` y `frontend/out/index.html`.
+   - Error observado en el primer deploy (`nest: not found`): el build corrió sin instalar dependencias y sin el paso de frontend. Causa: comando de build por defecto (`npm run build`) con Root Directory distinto de la raíz. Solución: Root directory vacío y el comando de arriba.
    - Start command: `npm --prefix backend run start:prod`
    - Health check path: `/api/health`
    - Variables de entorno: las de la tabla anterior (no cargar `DIRECT_URL` en Render; se usa solo para migraciones manuales).
