@@ -984,7 +984,7 @@ export class DocumentosService {
   async listarRevision() {
     const [documentos, materias, profesores] = await Promise.all([
       this.prisma.document.findMany({
-        where: { estado: 'EN_REVISION' },
+        where: { estado: { in: ['EN_REVISION', 'ACTIVO'] } },
         select: {
           id: true,
           titulo: true,

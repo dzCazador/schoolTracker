@@ -27,6 +27,7 @@ import {
   type ActualizarDocumentoInput,
   type CrearBorradorCursoInput,
   type DocumentoCurso,
+  type DocumentoEstado,
   type DocumentoTipo,
   type RevisionDocumento,
   type RevisionMateria,
@@ -35,6 +36,8 @@ import {
 } from "../../../services/documentos";
 
 type Tab = "documentos" | "materias" | "profesores";
+
+type DocFilter = "all" | "pending" | "confirmed";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "documentos", label: "Documentos" },
@@ -55,6 +58,11 @@ const CURSO_OPTIONS = ["", "1", "2", "3", "4", "5", "6"] as const;
 
 function formatTipo(tipo: string): string {
   return TIPO_OPTIONS.find((t) => t.value === tipo)?.label ?? tipo;
+}
+
+function formatDocEstadoLabel(estado: DocumentoEstado): string {
+  if (estado === "ACTIVO") return "Confirmado";
+  return "Pendiente";
 }
 
 function formatDate(value: string): string {
@@ -233,6 +241,7 @@ function RevisionContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [docFilter, setDocFilter] = useState<DocFilter>("pending");
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [selectedMateriaId, setSelectedMateriaId] = useState<string | null>(null);
   const [selectedProfesorId, setSelectedProfesorId] = useState<string | null>(null);
@@ -316,6 +325,58 @@ function RevisionContent() {
     [data, selectedProfesorId],
   );
 
+  const pendingDocCount = useMemo(
+    () => data?.documentos.filter((d) => d.estado === "EN_REVISION").length ?? 0,
+    [data],
+  );
+  const confirmedDocCount = useMemo(
+    () => data?.documentos.filter((d) => d.estado === "ACTIVO").length ?? 0,
+    [data],
+  );
+  const filteredDocuments = useMemo(() => {
+    if (!data) return [];
+    if (docFilter === "pending") return data.documentos.filter((d) => d.estado === "EN_REVISION");
+    if (docFilter === "confirmed") return data.documentos.filter((d) => d.estado === "ACTIVO");
+    return data.documentos;
+  }, [data, docFilter]);
+
+  const totalDocCount = data?.documentos.length ?? 0;
+  const docFilterOptions: { id: DocFilter; label: string; count: number }[] = [
+    { id: "all", label: "Todos", count: totalDocCount },
+    { id: "pending", label: "Pendientes", count: pendingDocCount },
+    { id: "confirmed", label: "Confirmados", count: confirmedDocCount },
+  ];
+  const docCountLabel =
+    docFilter === "pending"
+      ? filteredDocuments.length === 1
+        ? "1 documento pendiente"
+        : `${filteredDocuments.length} documentos pendientes`
+      : docFilter === "confirmed"
+        ? filteredDocuments.length === 1
+          ? "1 documento confirmado"
+          : `${filteredDocuments.length} documentos confirmados`
+        : filteredDocuments.length === 1
+          ? "1 documento en total"
+          : `${filteredDocuments.length} documentos en total`;
+  const emptyDocsLabel =
+    docFilter === "pending"
+      ? "No hay documentos pendientes de revisión."
+      : docFilter === "confirmed"
+        ? "No hay documentos confirmados."
+        : "No hay documentos.";
+  const canPublishSelectedDoc = selectedDoc?.estado === "EN_REVISION";
+  const isSelectedDocConfirmed = selectedDoc?.estado === "ACTIVO";
+
+  const handleDocFilterChange = (nextFilter: DocFilter) => {
+    setDocFilter(nextFilter);
+    if (!selectedDoc) return;
+    const isVisible =
+      nextFilter === "all" ||
+      (nextFilter === "pending" && selectedDoc.estado === "EN_REVISION") ||
+      (nextFilter === "confirmed" && selectedDoc.estado === "ACTIVO");
+    if (!isVisible) setSelectedDocId(null);
+  };
+
   const selectMateria = (materia: RevisionMateria) => {
     setSelectedMateriaId(materia.id);
     setMateriaNameDraft(materia.nombre);
@@ -387,7 +448,7 @@ function RevisionContent() {
   };
 
   const handlePublish = async () => {
-    if (!selectedDoc) return;
+    if (!selectedDoc || selectedDoc.estado !== "EN_REVISION") return;
     setPublishing(true);
     try {
       await publicarDocumento(selectedDoc.id);
@@ -526,10 +587,30 @@ function RevisionContent() {
 
         {!loading && !error && data && tab === "documentos" ? (
           <section id="panel-documentos" role="tabpanel" aria-labelledby="tab-documentos" className="space-y-4">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar documentos por estado">
+              {docFilterOptions.map((option) => {
+                const selected = docFilter === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => handleDocFilterChange(option.id)}
+                    className={[
+                      "rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-slate-400",
+                      selected ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                    ].join(" ")}
+                  >
+                    {option.label} ({option.count})
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={!selectedDoc || publishing}
+                disabled={!canPublishSelectedDoc || publishing}
                 onClick={() => void handlePublish()}
                 className="inline-flex items-center justify-center rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -560,19 +641,23 @@ function RevisionContent() {
                 Abrir ficha
               </button>
               <span className="ml-auto text-sm text-slate-600" aria-live="polite">
-                {data.documentos.length === 1 ? "1 documento pendiente" : `${data.documentos.length} documentos pendientes`}
+                {docCountLabel}
               </span>
             </div>
 
-            {data.documentos.length === 0 ? (
+            {isSelectedDocConfirmed ? (
+              <p className="text-sm text-slate-600">Documento confirmado: los cambios se publican al guardar.</p>
+            ) : null}
+
+            {filteredDocuments.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
-                <p className="text-base font-medium text-slate-900">No hay documentos pendientes de revisión.</p>
+                <p className="text-base font-medium text-slate-900">{emptyDocsLabel}</p>
               </div>
             ) : (
               <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-slate-200">
-                    <caption className="sr-only">Documentos en revisión</caption>
+                    <caption className="sr-only">Documentos</caption>
                     <thead className="bg-slate-50">
                       <tr>
                         <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Título</th>
@@ -583,7 +668,7 @@ function RevisionContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 bg-white">
-                      {data.documentos.map((doc) => {
+                      {filteredDocuments.map((doc) => {
                         const selected = doc.id === selectedDocId;
                         return (
                           <tr
@@ -605,7 +690,10 @@ function RevisionContent() {
                           >
                             <td className="px-3 py-3 text-sm font-medium text-slate-900">
                               <span className="block">{doc.titulo}</span>
-                              <span className="mt-1 block text-xs font-normal text-slate-500">{formatTipo(doc.tipo)}</span>
+                              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className="text-xs font-normal text-slate-500">{formatTipo(doc.tipo)}</span>
+                                <Badge>{formatDocEstadoLabel(doc.estado)}</Badge>
+                              </span>
                             </td>
                             <td className="px-3 py-3 text-sm text-slate-700">{doc.escuela.sigla || doc.escuela.nombre}</td>
                             <td className="px-3 py-3 text-sm text-slate-700">

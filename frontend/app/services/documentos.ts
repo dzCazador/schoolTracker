@@ -277,7 +277,7 @@ export type RevisionDocumento = {
   id: string;
   titulo: string;
   tipo: DocumentoTipo | string;
-  estado: DocumentoEstado | string;
+  estado: DocumentoEstado;
   updatedAt: string;
   escuela: DocumentoEscuela;
   materias: DocumentoMateria[];
