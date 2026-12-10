@@ -64,6 +64,22 @@ Opcionales:
 - Antes de crear, el selector busca por nombre normalizado. Si el texto ya existe (con o sin tilde), no se crea otro: se sugiere el existente.
 - Las entradas pendientes aparecen en la cola de revisión (`09`), donde el admin las aprueba o las fusiona.
 
+## Autocompletado desde el título y la primera página
+
+Al elegir un archivo PDF, el formulario intenta completar solo lo que se puede inferir con confianza del **nombre del archivo** y del **texto de la primera página**; el resto queda vacío para que lo complete el usuario.
+
+- **Solo PDF con capa de texto.** Si el PDF es un escaneo (sin texto) no se procesa: nunca se hace OCR. La extracción ocurre en el navegador con `pdfjs-dist` y no sube texto al servidor.
+- **Qué se intenta inferir** (cada campo por separado; si no hay confianza, no se completa):
+  - **Título**: nombre del archivo sin extensión, guiones bajos a espacios y encoding corregido.
+  - **Tipo**: por palabras clave (`propuesta` → PROPUESTA; `tp`/`trabajo practico`/`practico` → TRABAJO_PRACTICO; `cronograma` → CRONOGRAMA; `pauta` → INSTITUCIONAL; si no hay certeza, se deja FOTOCOPIA).
+  - **Escuela**: si el nombre o el texto coincide con la sigla o el nombre de una escuela conocida.
+  - **Materias**: si el texto coincide (sin distinguir tildes) con materias del catálogo; se proponen como selección, no se crean materias nuevas automáticamente.
+  - **Año lectivo** y **curso/división**: patrones `20\d{2}` y `1`–`6` con sufijos (`1ro`, `2°`, `3er`, letra de división). División ausente con curso presente = "todas las divisiones".
+  - **Profesores**: patrones `profe X`, `profes X y Y`, `profesor X`; se mapean al catálogo existente, sin crear nuevos.
+  - **Palabras clave**: además de las del título, las más frecuentes de la primera página (hasta 10), como sugerencias para aceptar o descartar.
+- **Cómo se muestra**: lo inferido se precarga como valor editable; se indica qué campos se completaron automáticamente y se puede limpiar con un botón "Quitar autocompletado". Nunca se pisa un valor que el usuario ya haya escrito.
+- **Privacidad**: el texto de la primera página se usa solo en memoria del navegador para sugerir; no se persiste ni se envía a ningún servicio.
+
 ## Reemplazo y modificación
 
 - Editar metadatos, agregar o quitar archivos: solo `ADMIN` (cuenta del kiosco). La cuenta de profesores no corrige lo que cargó; si hay un error, lo corrige el kiosco.

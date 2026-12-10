@@ -22,6 +22,7 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 | 16 | Despliegue y forma de entrega | Confirmado por usuario: un solo servicio en Render (API + frontend estático exportado por Next); la ficha usa `/documentos?id=<uuid>` (sin segmento dinámico). Vercel descartado. | Frontend separado en Vercel | T-08, T-10, T-13 |
 | 17 | Palabras clave del documento | Confirmado por usuario: campo manual (hasta 15), indexado en la búsqueda; sugerencias desde la primera página solo si el PDF tiene texto, sin OCR (pendiente medir corpus) | Extracción automática en v1; OCR | T-05, T-06, T-09, T-10 |
 | 18 | Confirmación de cargas | Confirmado por usuario: PROFESOR y ADMIN pueden confirmar; el ADMIN puede dar de baja o deshabilitar después. Un PROFESOR solo confirma borradores que creó | Solo ADMIN confirma | T-05, T-08 |
+| 19 | Autocompletado del formulario de carga | Confirmado por usuario: al elegir un PDF se completan solos los campos inferibles (título, tipo, escuela, materias, año/curso/división, profesores, palabras clave) desde el nombre del archivo y el texto de la primera página; lo que no se puede inferir queda vacío para el usuario. Se procesa en el navegador con `pdfjs-dist`, sin OCR y sin enviar texto al servidor. Lo inferido es editable y nunca pisa lo que el usuario ya escribió | Solo sugerir título; autocompletado en servidor | `06`, `09`, `10` |
 
 ## Confirmaciones ya resueltas
 

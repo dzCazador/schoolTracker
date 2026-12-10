@@ -47,7 +47,7 @@ Menú lateral según rol. Un ítem sin permiso no aparece. El ocultamiento es co
 
 Pasos visibles en una sola pantalla (no un asistente de varios pasos):
 
-1. **Archivos**: zona de arrastre con selector de archivos. Lista con nombre, tamaño, tipo y progreso individual. Quitar un archivo de la lista antes de subir.
+1. **Archivos**: zona de arrastre con selector de archivos. Lista con nombre, tamaño, tipo y progreso individual. Quitar un archivo de la lista antes de subir. Al elegir un PDF se dispara el autocompletado de los datos (ver abajo).
 2. **Datos**:
    - Título (se sugiere desde el primer archivo).
    - Escuela (select).
@@ -57,6 +57,16 @@ Pasos visibles en una sola pantalla (no un asistente de varios pasos):
    - Tipo (select).
    - Descripción (opcional).
 3. **Declaración**: checkbox de cátedra (texto en `07`). El botón "Guardar" queda deshabilitado hasta marcarla.
+
+### Autocompletado desde el PDF
+
+Al elegir un PDF se intenta completar el formulario con lo inferible del nombre del archivo y del texto de la primera página (detalle de reglas en `06`). Las limitaciones son visibles para el usuario:
+
+- Solo aplica a PDF con capa de texto. Si el PDF es un escaneo, no se completa nada y se muestra una nota breve ("No se pudo leer texto del PDF; completá los datos a mano"). Nunca se hace OCR.
+- Lo inferido se precarga como valor editable y se marca qué campos se completaron automáticamente; hay un botón **"Quitar autocompletado"** que limpia solo esos campos.
+- Nunca se pisa un valor que el usuario ya escribió: el autocompletado solo llena campos vacíos.
+- Las materias y profesores sugeridos se mapean al catálogo; no se crean catálogos nuevos desde el autocompletado.
+- Mientras se procesa se muestra un estado de carga discreto en el formulario; el procesamiento es en el navegador y puede tardar en PDFs grandes.
 
 Flujo: al guardar, se muestra progreso por archivo; al terminar, toast de éxito y link a la ficha. Si un duplicado bloquea la carga, se muestra el aviso con enlace al documento existente.
 
