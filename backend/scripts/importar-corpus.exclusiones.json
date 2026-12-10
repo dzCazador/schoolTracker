@@ -1,0 +1,22 @@
+{
+  "descripcion": "Exclusiones de importación del corpus. Las rutas son relativas a la carpeta origen. Los patrones se comparan en minúsculas sobre el nombre del archivo.",
+  "carpetasExcluidas": [
+    "CV"
+  ],
+  "patronesNombreExcluidos": [
+    "ficha",
+    "solicitud",
+    "acta",
+    "entrevista",
+    "nota peticion",
+    "salario"
+  ],
+  "rutasRelativasExcluidas": [
+    "EPET N 26/Ficha_Médica_de_Estudiante EPET.docx",
+    "EPET N 26/SOLICITUD DE MATRICULA 2025.pdf",
+    "EPET N 26/nota peticion pago de salario.docx",
+    "JARDIN N 67/Acta de retiro 2025[1].pdf",
+    "JARDIN N 67/entrevista 2025 lista[2].pdf",
+    "JARDIN N 67/Ficha de salud area de educacion fisica (2025)[1].pdf"
+  ]
+}
