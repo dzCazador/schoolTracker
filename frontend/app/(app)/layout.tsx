@@ -20,6 +20,7 @@ const MENU_ITEMS: MenuItem[] = [
   { href: "/admin/catalogos", label: "Catálogos", roles: ["ADMIN"] },
   { href: "/admin/usuarios", label: "Usuarios", roles: ["ADMIN"] },
   { href: "/admin/auditoria", label: "Auditoría", roles: ["ADMIN"] },
+  { href: "/ayuda", label: "Ayuda", roles: ["ADMIN", "PROFESOR"] },
 ];
 
 function isActivePath(pathname: string, href: string): boolean {
