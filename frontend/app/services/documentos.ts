@@ -1,4 +1,4 @@
-import { API_URL, ApiError } from "./api";
+import { apiFetch, API_URL, ApiError } from "./api";
 import { clearSession, getExpiredSessionMessage, getSession } from "./session";
 
 export type DocumentoTipo =
@@ -74,6 +74,90 @@ type BuscarEnvelope = {
   meta?: Partial<BuscarDocumentosMeta>;
   code?: string;
   message?: string | string[];
+};
+
+export type DocumentoArchivo = {
+  id: string;
+  nombreOriginal: string;
+  mimeType: string;
+  tamanioBytes: number;
+  orden: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type DocumentoDetalle = {
+  id: string;
+  titulo: string;
+  descripcion: string | null;
+  tipo: DocumentoTipo | string;
+  estado: DocumentoEstado | string;
+  declaracionCatedra?: boolean;
+  palabrasClave?: string[];
+  escuela: DocumentoEscuela;
+  materias: DocumentoMateria[];
+  profesores: DocumentoProfesor[];
+  cursos: DocumentoCurso[];
+  archivos: DocumentoArchivo[];
+  createdAt?: string;
+  updatedAt: string;
+};
+
+export type CrearBorradorArchivoInput = {
+  nombre: string;
+  tamanioBytes: number;
+  mimeType: string;
+  sha256: string;
+};
+
+export type CrearBorradorCursoInput = {
+  anioLectivo: number;
+  anioCursada?: string;
+  division?: string;
+};
+
+export type CrearBorradorInput = {
+  titulo: string;
+  descripcion?: string;
+  escuelaId: string;
+  tipo: DocumentoTipo;
+  materiaIds: string[];
+  cursos: CrearBorradorCursoInput[];
+  profesorIds?: string[];
+  palabrasClave?: string[];
+  declaracionCatedra: true;
+  archivos: CrearBorradorArchivoInput[];
+};
+
+export type BorradorArchivoRespuesta = {
+  archivoId: string;
+  claveStorage?: string;
+  uploadUrl: string;
+  token?: string;
+  expiresAt?: string;
+};
+
+export type CrearBorradorRespuesta = {
+  documentoId: string;
+  archivos: BorradorArchivoRespuesta[];
+};
+
+export type ConfirmarDocumentoRespuesta = {
+  documentoId?: string;
+  id?: string;
+  estado?: DocumentoEstado | string;
+  archivosConfirmados?: number;
+} & Partial<DocumentoDetalle>;
+
+export type DescargaArchivoRespuesta = {
+  documentoId: string;
+  archivoId: string;
+  nombreOriginal: string;
+  mimeType: string;
+  tamanioBytes: number;
+  url?: string;
+  downloadUrl?: string;
+  expiresAt?: string;
 };
 
 function normalizeMessage(message: unknown, fallback: string): string {
@@ -161,4 +245,30 @@ export async function buscarDocumentos(
   };
 
   return { data, meta };
+}
+
+export async function crearBorradorDocumento(input: CrearBorradorInput): Promise<CrearBorradorRespuesta> {
+  return apiFetch<CrearBorradorRespuesta>("/api/documentos/borradores", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function confirmarDocumento(documentoId: string): Promise<ConfirmarDocumentoRespuesta> {
+  return apiFetch<ConfirmarDocumentoRespuesta>(`/api/documentos/${encodeURIComponent(documentoId)}/confirmar`, {
+    method: "POST",
+  });
+}
+
+export async function obtenerDocumento(documentoId: string): Promise<DocumentoDetalle> {
+  return apiFetch<DocumentoDetalle>(`/api/documentos/${encodeURIComponent(documentoId)}`);
+}
+
+export async function obtenerDescargaArchivo(
+  documentoId: string,
+  archivoId: string,
+): Promise<DescargaArchivoRespuesta> {
+  return apiFetch<DescargaArchivoRespuesta>(
+    `/api/documentos/${encodeURIComponent(documentoId)}/archivos/${encodeURIComponent(archivoId)}/descarga`,
+  );
 }
