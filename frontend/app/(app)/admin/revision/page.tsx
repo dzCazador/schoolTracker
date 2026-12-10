@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../../../components/confirm-dialog";
@@ -21,12 +21,15 @@ import {
 import {
   actualizarDocumento,
   eliminarDocumento,
+  obtenerDescargaArchivo,
   obtenerDocumento,
   obtenerRevision,
   publicarDocumento,
   type ActualizarDocumentoInput,
   type CrearBorradorCursoInput,
+  type DocumentoArchivo,
   type DocumentoCurso,
+  type DocumentoDetalle,
   type DocumentoEstado,
   type DocumentoTipo,
   type RevisionDocumento,
@@ -77,6 +80,13 @@ function formatDate(value: string): string {
   }).format(date);
 }
 
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "-";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function formatCurso(curso: DocumentoCurso): string {
   const parts: string[] = [String(curso.anioLectivo)];
   if (curso.anioCursada) {
@@ -102,6 +112,242 @@ function Badge({ children }: { children: React.ReactNode }) {
     <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
       {children}
     </span>
+  );
+}
+
+function DocumentPreviewPanel({
+  documentoId,
+  titulo,
+  estado,
+  reloadSignal,
+  onClose,
+}: {
+  documentoId: string;
+  titulo: string;
+  estado: DocumentoEstado;
+  reloadSignal: number;
+  onClose: () => void;
+}) {
+  const [detail, setDetail] = useState<DocumentoDetalle | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(true);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<{ archivoId: string; url: string } | null>(null);
+  const [loadingUrl, setLoadingUrl] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [detailReloadKey, setDetailReloadKey] = useState(0);
+  const [urlReloadKey, setUrlReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        if (!active) return;
+        setLoadingDetail(true);
+        setDetailError(null);
+        try {
+          const data = await obtenerDocumento(documentoId);
+          if (!active) return;
+          setDetail(data);
+        } catch (e) {
+          if (!active) return;
+          setDetail(null);
+          setDetailError(errorMessage(e, "No se pudo cargar el documento."));
+        } finally {
+          if (active) setLoadingDetail(false);
+        }
+      })();
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [documentoId, detailReloadKey]);
+
+  const selectedFile = useMemo<DocumentoArchivo | null>(() => {
+    if (!detail || detail.archivos.length === 0) return null;
+    return detail.archivos.find((file) => file.id === selectedFileId) ?? detail.archivos[0] ?? null;
+  }, [detail, selectedFileId]);
+
+  const selectedFileValueId = selectedFile?.id ?? null;
+
+  useEffect(() => {
+    if (!selectedFileValueId) return undefined;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        if (!active) return;
+        setLoadingUrl(true);
+        setUrlError(null);
+        try {
+          const data = await obtenerDescargaArchivo(documentoId, selectedFileValueId);
+          if (!active) return;
+          const url = data.downloadUrl ?? data.url;
+          if (!url) throw new Error("No se recibió la URL de descarga.");
+          setPreviewUrl({ archivoId: selectedFileValueId, url });
+        } catch (e) {
+          if (!active) return;
+          setPreviewUrl(null);
+          setUrlError(errorMessage(e, "No se pudo cargar la vista previa."));
+        } finally {
+          if (active) setLoadingUrl(false);
+        }
+      })();
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [documentoId, selectedFileValueId, urlReloadKey, reloadSignal]);
+
+  const effectivePreviewUrl =
+    selectedFile && previewUrl?.archivoId === selectedFile.id ? previewUrl.url : null;
+  const selectedMimeType = selectedFile?.mimeType.toLowerCase() ?? "";
+  const isPdf = selectedMimeType === "application/pdf";
+  const isImage = selectedMimeType === "image/jpeg" || selectedMimeType === "image/png";
+  const isLoadingPreview = loadingDetail || loadingUrl || (selectedFile !== null && effectivePreviewUrl === null && !urlError);
+
+  const handleRetry = () => {
+    setDetailReloadKey((key) => key + 1);
+    setUrlReloadKey((key) => key + 1);
+  };
+
+  return (
+    <section
+      aria-label="Vista previa del documento"
+      className="w-full shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-[40%] lg:overflow-y-auto"
+    >
+      <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-semibold text-slate-900" title={titulo}>
+            {titulo}
+          </h2>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge>{formatDocEstadoLabel(estado)}</Badge>
+            <Link
+              href={`/documentos?id=${encodeURIComponent(documentoId)}`}
+              className="rounded text-sm font-medium text-slate-700 underline hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            >
+              Ver ficha completa
+            </Link>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar vista previa"
+          className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400"
+        >
+          Cerrar
+        </button>
+      </div>
+
+      <div className="space-y-3 px-4 py-3">
+        {loadingDetail ? (
+          <div role="status" aria-live="polite">
+            <p className="text-sm text-slate-600">Cargando vista previa...</p>
+            <div className="mt-3 h-64 animate-pulse rounded-md bg-slate-100" aria-hidden="true" />
+          </div>
+        ) : detailError ? (
+          <div className="rounded-md border border-red-200 bg-red-50 p-3" role="alert">
+            <p className="text-sm font-medium text-red-800">No se pudo cargar la vista previa.</p>
+            <p className="mt-1 text-sm text-red-700">{detailError}</p>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="mt-3 inline-flex items-center justify-center rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-400"
+            >
+              Reintentar
+            </button>
+          </div>
+        ) : !detail || detail.archivos.length === 0 ? (
+          <p className="text-sm text-slate-600">Este documento no tiene archivos.</p>
+        ) : (
+          <>
+            {selectedFile && detail.archivos.length > 1 ? (
+              <div>
+                <label htmlFor="preview-archivo" className="block text-sm font-medium text-slate-700">
+                  Archivo
+                </label>
+                <select
+                  id="preview-archivo"
+                  value={selectedFile.id}
+                  onChange={(e) => setSelectedFileId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-400"
+                >
+                  {detail.archivos.map((file) => (
+                    <option key={file.id} value={file.id}>
+                      {file.nombreOriginal}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            {urlError ? (
+              <div className="rounded-md border border-red-200 bg-red-50 p-3" role="alert">
+                <p className="text-sm font-medium text-red-800">No se pudo cargar la vista previa.</p>
+                <p className="mt-1 text-sm text-red-700">{urlError}</p>
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="mt-3 inline-flex items-center justify-center rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-400"
+                >
+                  Reintentar
+                </button>
+              </div>
+            ) : isLoadingPreview || !selectedFile || !effectivePreviewUrl ? (
+              <div role="status" aria-live="polite">
+                <p className="text-sm text-slate-600">Cargando vista previa...</p>
+                <div className="mt-3 h-64 animate-pulse rounded-md bg-slate-100" aria-hidden="true" />
+              </div>
+            ) : isPdf ? (
+              <iframe
+                title={`Vista previa de ${selectedFile.nombreOriginal}`}
+                src={effectivePreviewUrl}
+                className="h-[70vh] w-full rounded-md border border-slate-200"
+              />
+            ) : isImage ? (
+              <div className="max-h-[70vh] overflow-auto rounded-md border border-slate-200">
+                {/* eslint-disable-next-line @next/next/no-img-element -- signed preview URL with unknown dimensions */}
+                <img
+                  src={effectivePreviewUrl}
+                  alt={`Vista previa de ${selectedFile.nombreOriginal}`}
+                  className="h-auto w-full"
+                />
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-md border border-slate-200 p-3">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-medium text-slate-900">{selectedFile.nombreOriginal}</p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {selectedFile.mimeType} · {formatFileSize(selectedFile.tamanioBytes)}
+                  </p>
+                </div>
+                <p className="text-sm text-slate-600">La vista previa no está disponible para este tipo de archivo.</p>
+                <a
+                  href={effectivePreviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
+                >
+                  Abrir archivo
+                </a>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={loadingDetail || loadingUrl}
+              onClick={() => setUrlReloadKey((key) => key + 1)}
+              className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Recargar vista previa
+            </button>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -235,7 +481,6 @@ function toPayload(state: DocEditState): ActualizarDocumentoInput {
 }
 
 function RevisionContent() {
-  const router = useRouter();
   const [tab, setTab] = useState<Tab>("documentos");
   const [data, setData] = useState<RevisionResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -243,6 +488,8 @@ function RevisionContent() {
 
   const [docFilter, setDocFilter] = useState<DocFilter>("pending");
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewReloadKey, setPreviewReloadKey] = useState(0);
   const [selectedMateriaId, setSelectedMateriaId] = useState<string | null>(null);
   const [selectedProfesorId, setSelectedProfesorId] = useState<string | null>(null);
 
@@ -374,7 +621,21 @@ function RevisionContent() {
       nextFilter === "all" ||
       (nextFilter === "pending" && selectedDoc.estado === "EN_REVISION") ||
       (nextFilter === "confirmed" && selectedDoc.estado === "ACTIVO");
-    if (!isVisible) setSelectedDocId(null);
+    if (!isVisible) {
+      setSelectedDocId(null);
+      setPreviewOpen(false);
+    }
+  };
+
+  const openPreview = (documentoId: string) => {
+    setSelectedDocId(documentoId);
+    setPreviewOpen(true);
+    setPreviewReloadKey((key) => key + 1);
+  };
+
+  const closePreview = () => {
+    setPreviewOpen(false);
+    setSelectedDocId(null);
   };
 
   const selectMateria = (materia: RevisionMateria) => {
@@ -454,6 +715,7 @@ function RevisionContent() {
       await publicarDocumento(selectedDoc.id);
       toast.success("Documento publicado");
       setSelectedDocId(null);
+      setPreviewOpen(false);
       await load();
     } catch (e) {
       toast.error(errorMessage(e, "No se pudo publicar el documento."));
@@ -470,6 +732,7 @@ function RevisionContent() {
       toast.success("Documento dado de baja");
       setConfirmDeleteOpen(false);
       setSelectedDocId(null);
+      setPreviewOpen(false);
       await load();
     } catch (e) {
       toast.error(errorMessage(e, "No se pudo dar de baja el documento."));
@@ -586,136 +849,150 @@ function RevisionContent() {
         {loading ? <Skeleton /> : null}
 
         {!loading && !error && data && tab === "documentos" ? (
-          <section id="panel-documentos" role="tabpanel" aria-labelledby="tab-documentos" className="space-y-4">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar documentos por estado">
-              {docFilterOptions.map((option) => {
-                const selected = docFilter === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleDocFilterChange(option.id)}
-                    className={[
-                      "rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-slate-400",
-                      selected ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
-                    ].join(" ")}
-                  >
-                    {option.label} ({option.count})
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={!canPublishSelectedDoc || publishing}
-                onClick={() => void handlePublish()}
-                className="inline-flex items-center justify-center rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {publishing ? "Publicando..." : "Publicar"}
-              </button>
-              <button
-                type="button"
-                disabled={!selectedDoc || loadingEdit}
-                onClick={() => selectedDoc && void openEdit(selectedDoc)}
-                className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {loadingEdit ? "Cargando..." : "Editar"}
-              </button>
-              <button
-                type="button"
-                disabled={!selectedDoc}
-                onClick={() => setConfirmDeleteOpen(true)}
-                className="inline-flex items-center justify-center rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Eliminar
-              </button>
-              <button
-                type="button"
-                disabled={!selectedDoc}
-                onClick={() => selectedDoc && router.push(`/documentos?id=${encodeURIComponent(selectedDoc.id)}`)}
-                className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Abrir ficha
-              </button>
-              <span className="ml-auto text-sm text-slate-600" aria-live="polite">
-                {docCountLabel}
-              </span>
-            </div>
-
-            {isSelectedDocConfirmed ? (
-              <p className="text-sm text-slate-600">Documento confirmado: los cambios se publican al guardar.</p>
-            ) : null}
-
-            {filteredDocuments.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
-                <p className="text-base font-medium text-slate-900">{emptyDocsLabel}</p>
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200">
-                    <caption className="sr-only">Documentos</caption>
-                    <thead className="bg-slate-50">
-                      <tr>
-                        <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Título</th>
-                        <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Escuela</th>
-                        <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Materias</th>
-                        <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Cursos</th>
-                        <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Actualizado</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 bg-white">
-                      {filteredDocuments.map((doc) => {
-                        const selected = doc.id === selectedDocId;
-                        return (
-                          <tr
-                            key={doc.id}
-                            tabIndex={0}
-                            aria-selected={selected}
-                            className={[
-                              "cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400",
-                              selected ? "bg-slate-100" : "hover:bg-slate-50",
-                            ].join(" ")}
-                            onClick={() => setSelectedDocId(doc.id)}
-                            onDoubleClick={() => router.push(`/documentos?id=${encodeURIComponent(doc.id)}`)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                setSelectedDocId(doc.id);
-                              }
-                            }}
-                          >
-                            <td className="px-3 py-3 text-sm font-medium text-slate-900">
-                              <span className="block">{doc.titulo}</span>
-                              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                <span className="text-xs font-normal text-slate-500">{formatTipo(doc.tipo)}</span>
-                                <Badge>{formatDocEstadoLabel(doc.estado)}</Badge>
-                              </span>
-                            </td>
-                            <td className="px-3 py-3 text-sm text-slate-700">{doc.escuela.sigla || doc.escuela.nombre}</td>
-                            <td className="px-3 py-3 text-sm text-slate-700">
-                              <div className="flex flex-wrap gap-1">
-                                {doc.materias.length > 0 ? doc.materias.map((m) => <Badge key={m.id}>{m.nombre}</Badge>) : <span className="text-slate-500">-</span>}
-                              </div>
-                            </td>
-                            <td className="px-3 py-3 text-sm text-slate-700">
-                              <div className="flex flex-wrap gap-1">
-                                {doc.cursos.length > 0 ? doc.cursos.map((c, i) => <Badge key={`${doc.id}-${i}`}>{formatCurso(c)}</Badge>) : <span className="text-slate-500">-</span>}
-                              </div>
-                            </td>
-                            <td className="whitespace-nowrap px-3 py-3 text-sm text-slate-700">{formatDate(doc.updatedAt)}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+          <section id="panel-documentos" role="tabpanel" aria-labelledby="tab-documentos">
+            <div className={previewOpen && selectedDoc ? "flex flex-col gap-4 lg:flex-row lg:items-start" : "space-y-4"}>
+              <div className="min-w-0 flex-1 space-y-4">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar documentos por estado">
+                  {docFilterOptions.map((option) => {
+                    const selected = docFilter === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => handleDocFilterChange(option.id)}
+                        className={[
+                          "rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-slate-400",
+                          selected ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                        ].join(" ")}
+                      >
+                        {option.label} ({option.count})
+                      </button>
+                    );
+                  })}
                 </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!canPublishSelectedDoc || publishing}
+                    onClick={() => void handlePublish()}
+                    className="inline-flex items-center justify-center rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {publishing ? "Publicando..." : "Publicar"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedDoc || loadingEdit}
+                    onClick={() => selectedDoc && void openEdit(selectedDoc)}
+                    className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {loadingEdit ? "Cargando..." : "Editar"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedDoc}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="inline-flex items-center justify-center rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-400 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Eliminar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedDoc}
+                    onClick={() => selectedDoc && openPreview(selectedDoc.id)}
+                    className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Abrir ficha
+                  </button>
+                  <span className="ml-auto text-sm text-slate-600" aria-live="polite">
+                    {docCountLabel}
+                  </span>
+                </div>
+
+                {isSelectedDocConfirmed ? (
+                  <p className="text-sm text-slate-600">Documento confirmado: los cambios se publican al guardar.</p>
+                ) : null}
+
+                {filteredDocuments.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
+                    <p className="text-base font-medium text-slate-900">{emptyDocsLabel}</p>
+                  </div>
+                ) : (
+                  <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-slate-200">
+                        <caption className="sr-only">Documentos</caption>
+                        <thead className="bg-slate-50">
+                          <tr>
+                            <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Título</th>
+                            <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Escuela</th>
+                            <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Materias</th>
+                            <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Cursos</th>
+                            <th scope="col" className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Actualizado</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 bg-white">
+                          {filteredDocuments.map((doc) => {
+                            const selected = doc.id === selectedDocId;
+                            return (
+                              <tr
+                                key={doc.id}
+                                tabIndex={0}
+                                aria-selected={selected}
+                                className={[
+                                  "cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400",
+                                  selected ? "bg-slate-100" : "hover:bg-slate-50",
+                                ].join(" ")}
+                                onClick={() => setSelectedDocId(doc.id)}
+                                onDoubleClick={() => openPreview(doc.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    setSelectedDocId(doc.id);
+                                  }
+                                }}
+                              >
+                                <td className="px-3 py-3 text-sm font-medium text-slate-900">
+                                  <span className="block">{doc.titulo}</span>
+                                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span className="text-xs font-normal text-slate-500">{formatTipo(doc.tipo)}</span>
+                                    <Badge>{formatDocEstadoLabel(doc.estado)}</Badge>
+                                  </span>
+                                </td>
+                                <td className="px-3 py-3 text-sm text-slate-700">{doc.escuela.sigla || doc.escuela.nombre}</td>
+                                <td className="px-3 py-3 text-sm text-slate-700">
+                                  <div className="flex flex-wrap gap-1">
+                                    {doc.materias.length > 0 ? doc.materias.map((m) => <Badge key={m.id}>{m.nombre}</Badge>) : <span className="text-slate-500">-</span>}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-3 text-sm text-slate-700">
+                                  <div className="flex flex-wrap gap-1">
+                                    {doc.cursos.length > 0 ? doc.cursos.map((c, i) => <Badge key={`${doc.id}-${i}`}>{formatCurso(c)}</Badge>) : <span className="text-slate-500">-</span>}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-3 text-sm text-slate-700">{formatDate(doc.updatedAt)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+                <p className="text-xs text-slate-500">Tip: hacé clic para seleccionar y doble clic para abrir la vista previa.</p>
               </div>
-            )}
-            <p className="text-xs text-slate-500">Tip: hacé clic para seleccionar y doble clic para abrir la ficha.</p>
+              {previewOpen && selectedDoc ? (
+                <DocumentPreviewPanel
+                  key={selectedDoc.id}
+                  documentoId={selectedDoc.id}
+                  titulo={selectedDoc.titulo}
+                  estado={selectedDoc.estado}
+                  reloadSignal={previewReloadKey}
+                  onClose={closePreview}
+                />
+              ) : null}
+            </div>
           </section>
         ) : null}
         {!loading && !error && data && tab === "materias" ? (
