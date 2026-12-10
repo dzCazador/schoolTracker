@@ -18,6 +18,7 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 | 12 | Duración de la sesión | 8 horas, sin renovación | 1 hora con renovación silenciosa | T-03 |
 | 13 | Inclusión de "Pautas institucionales" | Importar como `INSTITUCIONAL` solo si la bibliotecaria confirma | Excluir | T-11 |
 | 14 | Significado de "IFCA" en los nombres | Se guarda como texto buscable, sin campo propio | Campo de programa (requiere confirmar qué es) | T-02 |
+| 15 | División vacía y filtros por curso/división | Confirmado por usuario: división vacía = todas las divisiones del curso; filtros estructurados por año lectivo, curso y división en búsqueda | — | T-02, T-05, T-09 |
 
 ## Confirmaciones ya resueltas
 

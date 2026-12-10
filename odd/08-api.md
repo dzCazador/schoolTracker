@@ -30,7 +30,7 @@ El alta rÃ¡pida desde el formulario de carga usa `POST` y devuelve el catÃ¡l
 
 | MÃ©todo | Ruta | Acceso | DescripciÃ³n |
 |---|---|---|---|
-| GET | `/documentos/buscar?q=&limit=&offset=` | Todos | BÃºsqueda de texto libre (`05`). Devuelve resultados resumidos y `meta.total` |
+| GET | `/documentos/buscar?q=&anioLectivo=&curso=&division=&limit=&offset=` | Todos | BÃºsqueda de texto libre (`05`) con filtros opcionales por año lectivo, curso y división. Devuelve resultados resumidos y `meta.total` |
 | GET | `/documentos/:id` | Todos | Ficha completa: materias, cursos, profesores, archivos (sin URLs) |
 | POST | `/documentos/borradores` | `PROFESOR` o `ADMIN` | Crea documento `PENDIENTE_CARGA` con metadatos y lista de archivos. Devuelve URLs de subida firmadas (o sesiÃ³n de Drive) |
 | POST | `/documentos/:id/confirmar` | `ADMIN` | Verifica archivos subidos y pasa a `ACTIVO` |
@@ -41,6 +41,19 @@ El alta rÃ¡pida desde el formulario de carga usa `POST` y devuelve el catÃ¡l
 | DELETE | `/documentos/:id` | `ADMIN` | Baja lÃ³gica |
 | POST | `/documentos/:id/fusionar` | `ADMIN` | Body: `{ destinoId }` |
 | POST | `/documentos/:id/marcar-revision` | Todos | Pasa a `EN_REVISION` con motivo |
+
+ParÃ¡metros de `GET /documentos/buscar`:
+
+| ParÃ¡metro | Regla |
+|---|---|
+| `q` | Opcional. Texto libre (ver `05`) |
+| `anioLectivo` | Opcional. Entero entre 2000 y 2100 |
+| `curso` | Opcional. `"1"` a `"6"` |
+| `division` | Opcional. Texto, mÃ¡x. 10 caracteres (se recorta y normaliza a mayÃºsculas). **Requiere** `curso`; si se envÃ­a sin `curso` responde `400 VALIDATION_FAILED` |
+| `limit` | Opcional. Default 20, mÃ¡ximo 50 |
+| `offset` | Opcional. Default 0 |
+
+Los filtros de curso/aÃ±o se combinan con AND con `q` y se evalÃºan sobre la misma fila de curso (`05`).
 
 Listado de pendientes de revisiÃ³n: `GET /revision` (`ADMIN`) devuelve documentos `EN_REVISION`, materias y profesores con `pendienteRevision = true`.
 
@@ -55,7 +68,7 @@ Campos (validados con class-validator):
 | `escuelaId` | UUID existente |
 | `tipo` | Enum cerrado |
 | `materiaIds` | Array de 1 o mÃ¡s UUID |
-| `cursos` | Array de 1 o mÃ¡s `{ anioLectivo, anioCursada?, division? }`, sin duplicados |
+| `cursos` | Array de 1 o mÃ¡s `{ anioLectivo, anioCursada?, division? }`, sin duplicados. `division` requiere `anioCursada`; `division = null` con `anioCursada` informado significa todas las divisiones del curso |
 | `profesorIds` | Array opcional de UUID |
 | `declaracionCatedra` | Debe ser `true` |
 | `archivos` | Array de 1 a 10 `{ nombre, tamanioBytes, mimeType, sha256 }` |

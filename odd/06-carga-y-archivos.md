@@ -49,7 +49,7 @@ Obligatorios:
 - **Título**.
 - **Escuela** (una).
 - **Materias**: una o más. Selector con búsqueda; permite crear una nueva en el momento.
-- **Cursos**: una o más filas. Cada fila tiene año lectivo, curso (opcional) y división (opcional). Por defecto la primera fila trae el año actual.
+- **Cursos**: una o más filas. Cada fila tiene año lectivo, curso (opcional) y división (opcional). Dejar la división vacía significa "todas las divisiones" de ese curso. Por defecto la primera fila trae el año actual.
 - **Tipo**.
 - **Declaración de cátedra** (checkbox, ver `07`).
 

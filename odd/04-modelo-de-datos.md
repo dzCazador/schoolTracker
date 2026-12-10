@@ -71,12 +71,14 @@ Cada fila es una combinación de año y curso a la que sirve el documento.
 |---|---|---|
 | `documentoId` | FK `Document` | Obligatorio |
 | `anioLectivo` | entero | Obligatorio, entre 2000 y año actual + 1 |
-| `anioCursada` | texto | Opcional. Valores: `1`, `2`, `3`, `4`, `5`, `6`. Se muestra como "1°" a "6°" |
-| `division` | texto | Opcional. Ej.: "A", "F", "T.M.". Mayúsculas |
+| `anioCursada` | texto | Opcional. Valores: `1`, `2`, `3`, `4`, `5`, `6`. Se muestra como "1°" a "6°". `null` = la fila es solo por año lectivo (sin curso) |
+| `division` | texto | Opcional. Ej.: "A", "B". Se normaliza a mayúsculas, máximo 10 caracteres. `null` en una fila con `anioCursada` = aplica a **todas las divisiones** de ese curso |
 
 Reglas:
 - Un documento puede tener varias filas: "2026 · 2° A", "2026 · 2° B", "2025 · 2° A".
 - Un documento puede tener solo `anioLectivo` sin curso (ej.: una propuesta general de 2026).
+- `division` requiere `anioCursada`: no se permite indicar una división sin indicar el año de cursada (la validación rechaza el dato con `VALIDATION_FAILED`).
+- `division = null` con `anioCursada` informado significa "todas las divisiones" de ese curso (ej.: "todos los 1ros"). Una división concreta (ej.: "B") significa solo esa división.
 - Sin filas duplicadas exactas (mismo año, curso y división) para el mismo documento.
 
 ### Archivo del documento (`DocumentFile`)

@@ -143,12 +143,43 @@ export class DocumentosService {
     const tokens = this.tokenizar(dto.q);
     const limit = this.resolverLimit(dto.limit, tokens);
     const offset = dto.offset ?? 0;
+    const cursoWhere = this.construirFiltroCursos(dto);
 
     if (tokens.length === 0) {
-      return this.buscarRecientes(limit, offset);
+      return this.buscarRecientes(limit, offset, cursoWhere);
     }
 
-    return this.buscarPorTokens(tokens, limit, offset);
+    return this.buscarPorTokens(tokens, limit, offset, cursoWhere);
+  }
+
+  private construirFiltroCursos(dto: BuscarDocumentosDto): Prisma.DocumentCourseWhereInput | null {
+    const anioLectivo = dto.anioLectivo;
+    const curso = dto.curso?.trim() || undefined;
+    const division = dto.division?.trim().toUpperCase() || undefined;
+
+    if (division && !curso) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'La división requiere indicar el curso',
+      });
+    }
+
+    if (anioLectivo === undefined && !curso && !division) {
+      return null;
+    }
+
+    const where: Prisma.DocumentCourseWhereInput = {};
+    if (anioLectivo !== undefined) {
+      where.anioLectivo = anioLectivo;
+    }
+    if (curso) {
+      where.anioCursada = curso;
+    }
+    if (division) {
+      where.OR = [{ division }, { division: null }];
+    }
+
+    return where;
   }
 
   async crearBorrador(dto: CrearBorradorDocumentoDto, actorId: string) {
@@ -577,6 +608,12 @@ export class DocumentosService {
       if (division && division.length > 10) {
         throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'La división no puede superar los 10 caracteres' });
       }
+      if (division && !anioCursada) {
+        throw new BadRequestException({
+          code: 'VALIDATION_FAILED',
+          message: 'La división requiere indicar el año de cursada',
+        });
+      }
       return { anioLectivo: curso.anioLectivo, anioCursada, division };
     });
 
@@ -743,8 +780,11 @@ export class DocumentosService {
     return acotado;
   }
 
-  private async buscarRecientes(limit: number, offset: number) {
+  private async buscarRecientes(limit: number, offset: number, cursoWhere?: Prisma.DocumentCourseWhereInput | null) {
     const where: Prisma.DocumentWhereInput = { estado: 'ACTIVO' };
+    if (cursoWhere) {
+      where.cursos = { some: cursoWhere };
+    }
 
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.document.count({ where }),
@@ -763,10 +803,15 @@ export class DocumentosService {
     };
   }
 
-  private async buscarPorTokens(tokens: string[], limit: number, offset: number) {
+  private async buscarPorTokens(tokens: string[], limit: number, offset: number, cursoWhere?: Prisma.DocumentCourseWhereInput | null) {
+    const andConditions: Prisma.DocumentWhereInput[] = tokens.map((token) => ({ searchText: { contains: token } }));
+    if (cursoWhere) {
+      andConditions.push({ cursos: { some: cursoWhere } });
+    }
+
     const where: Prisma.DocumentWhereInput = {
       estado: 'ACTIVO',
-      AND: tokens.map((token) => ({ searchText: { contains: token } })),
+      AND: andConditions,
     };
 
     const rows = await this.prisma.document.findMany({

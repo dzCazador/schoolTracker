@@ -14,7 +14,7 @@ Cada documento tiene un campo derivado `searchText` que concatena, normalizado:
 | Todas las materias del documento | "Lengua y Literatura", "Arte" |
 | Todos los profesores (nombre y apellido) | "Chamorro", "Peralta" |
 | Escuela (nombre y sigla) | "CPEM 31", "CPEM N° 31" |
-| Año lectivo y cursos (todas las filas) | "2026", "2° A", "2 A" |
+| Año lectivo y cursos (todas las filas) | "2026", "2° A", "2 A", "todas las divisiones" |
 | Tipo | "trabajo práctico" |
 | Nombre original de cada archivo | "IFCA 2A 2026 matematica" |
 
@@ -55,7 +55,25 @@ La misma normalización se aplica a la consulta del usuario.
 
 ## Filtros opcionales (no obligatorios)
 
-Existe un botón "Filtros" colapsado con escuela, año lectivo y materia. Está fuera del camino principal: la búsqueda funciona sin ellos. Los filtros se combinan con AND con la caja de texto. Si la bibliotecaria prefiere solo la caja, se oculta (`decisiones-abiertas.md`, punto 5).
+Existe un botón "Filtros" colapsado con escuela, año lectivo, curso y división. Está fuera del camino principal: la búsqueda funciona sin ellos. Los filtros se combinan con AND con la caja de texto. Si la bibliotecaria prefiere solo la caja, se oculta (`decisiones-abiertas.md`, punto 5).
+
+Parámetros (todos opcionales, combinables con `q`):
+
+- `anioLectivo` (entero, 2000..2100).
+- `curso` (string `"1"`..`"6"`).
+- `division` (string, máx. 10, se normaliza a mayúsculas y se recorta). Requiere `curso`; si se envía `division` sin `curso` la API responde `400 VALIDATION_FAILED`.
+
+Semántica de coincidencia (se evalúa sobre la **misma fila** de `DocumentCourse` del documento):
+
+- Solo `anioLectivo`: coincide alguna fila con `anioLectivo = X`.
+- Solo `curso`: coincide alguna fila con `anioCursada = N` (cualquier división, incluida `null` = todas las divisiones).
+- `curso` + `division = X`: coincide alguna fila con `anioCursada = N` y (`division = X` **o** `division IS NULL`). Así un documento cargado como "todos los 1ros" aparece al filtrar por 1° B.
+- `anioLectivo` + `curso` (+ `division`): todas las condiciones se aplican sobre la misma fila.
+
+Notas:
+
+- La búsqueda por texto libre no infiere "todas las divisiones": escribir `1 b` en la caja no encuentra un documento marcado para todas las divisiones de 1°; para ese caso se usa el filtro estructurado de curso/división.
+- Los documentos con `division = null` (todas las divisiones) indexan el texto `todas las divisiones` en `searchText`, por lo que escribir `todas` o `todas las divisiones` en la caja sí los encuentra.
 
 ## Implementación (guía, no código)
 

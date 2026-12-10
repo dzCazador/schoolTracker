@@ -49,6 +49,8 @@ export function construirSearchText(documento: DocumentoParaSearchText): string 
       if (curso.division) {
         partes.push(`${curso.anioCursada} ${curso.division}`);
         partes.push(`${curso.anioCursada}${curso.division}`);
+      } else {
+        partes.push('todas las divisiones');
       }
     }
     if (curso.division) {

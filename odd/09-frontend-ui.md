@@ -52,7 +52,7 @@ Pasos visibles en una sola pantalla (no un asistente de varios pasos):
    - Título (se sugiere desde el primer archivo).
    - Escuela (select).
    - Materias (combobox multiselección con alta rápida).
-   - Cursos (filas: año lectivo, curso, división; agregar y quitar filas). El año por defecto es el actual.
+   - Cursos (filas: año lectivo, curso, división; agregar y quitar filas). Dejar la división vacía significa "todas las divisiones" de ese curso. El año por defecto es el actual.
    - Profesores (combobox multiselección con alta rápida, opcional).
    - Tipo (select).
    - Descripción (opcional).
