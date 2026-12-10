@@ -53,7 +53,7 @@ export class DocumentosController {
     @Param('archivoId', ParseUUIDPipe) archivoId: string,
     @CurrentUser() actor: UsuarioAutenticado,
   ) {
-    const data = await this.documentos.generarUrlDescarga(id, archivoId, actor.sub);
+    const data = await this.documentos.generarUrlDescarga(id, archivoId, actor.sub, actor.rol);
     return { success: true, data };
   }
 

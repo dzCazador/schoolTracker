@@ -448,7 +448,12 @@ export class DocumentosService {
     return this.aDetalle(documento);
   }
 
-  async generarUrlDescarga(documentoId: string, archivoId: string, actorId: string) {
+  async generarUrlDescarga(
+    documentoId: string,
+    archivoId: string,
+    actorId: string,
+    actorRol: 'ADMIN' | 'PROFESOR' = 'PROFESOR',
+  ) {
     const documento = await this.prisma.document.findUnique({
       where: { id: documentoId },
       select: {
@@ -472,7 +477,9 @@ export class DocumentosService {
     if (!documento || documento.estado === 'ELIMINADO') {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
     }
-    if (documento.estado !== 'ACTIVO') {
+    // Pending documents are reviewed by the ADMIN before publication; PROFESOR sees only ACTIVO.
+    const admitePendiente = documento.estado === 'EN_REVISION' && actorRol === 'ADMIN';
+    if (documento.estado !== 'ACTIVO' && !admitePendiente) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'El recurso no existe o está eliminado' });
     }
 
