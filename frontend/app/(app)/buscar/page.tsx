@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DocumentoPreview } from "../../components/documento-preview";
 import { ApiError } from "../../services/api";
 import {
   buscarDocumentos,
@@ -208,9 +209,11 @@ function EmptyState({ query, hasFilters }: { query: string; hasFilters: boolean 
 function DocumentRow({
   doc,
   onOpen,
+  isSelected,
 }: {
   doc: DocumentoResumen;
   onOpen: (id: string) => void;
+  isSelected?: boolean;
 }) {
   const href = `/documentos?id=${encodeURIComponent(doc.id)}`;
   const materiaLabels = doc.materias.map((m) => m.nombre);
@@ -222,7 +225,10 @@ function DocumentRow({
       tabIndex={0}
       role="link"
       aria-label={`Abrir documento ${doc.titulo}`}
-      className="cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"
+      className={[
+        "cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400",
+        isSelected ? "bg-slate-100" : "hover:bg-slate-50 focus-visible:bg-slate-50",
+      ].join(" ")}
       onClick={() => onOpen(doc.id)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -330,9 +336,11 @@ function DocumentCard({
 function ResultsList({
   documents,
   onOpen,
+  selectedId,
 }: {
   documents: DocumentoResumen[];
   onOpen: (id: string) => void;
+  selectedId?: string | null;
 }) {
   return (
     <div className="space-y-3">
@@ -352,7 +360,7 @@ function ResultsList({
           </thead>
           <tbody className="divide-y divide-slate-200 bg-white">
             {documents.map((doc) => (
-              <DocumentRow key={doc.id} doc={doc} onOpen={onOpen} />
+              <DocumentRow key={doc.id} doc={doc} onOpen={onOpen} isSelected={doc.id === selectedId} />
             ))}
           </tbody>
         </table>
@@ -378,6 +386,7 @@ export default function BuscarPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeQuery, setActiveQuery] = useState("");
+  const [selectedPreviewId, setSelectedPreviewId] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -385,6 +394,11 @@ export default function BuscarPage() {
   const lastRequestRef = useRef<SearchState | null>(null);
 
   const divisionError = getDivisionValidationMessage(filters);
+
+  const selectedPreviewDoc = useMemo(
+    () => documents.find((doc) => doc.id === selectedPreviewId) ?? null,
+    [documents, selectedPreviewId],
+  );
 
   const runSearch = useCallback(async (state: SearchState) => {
     if (debounceRef.current !== null) {
@@ -401,6 +415,7 @@ export default function BuscarPage() {
       setMeta(null);
       setLoading(false);
       setLoadingMore(false);
+      setSelectedPreviewId(null);
       return;
     }
 
@@ -425,6 +440,9 @@ export default function BuscarPage() {
       setDocuments((prev) => (state.append ? [...prev, ...result.data] : result.data));
       setMeta(result.meta);
       setActiveQuery(state.q.trim());
+      if (!state.append) {
+        setSelectedPreviewId((prev) => (prev && result.data.some((doc) => doc.id === prev) ? prev : null));
+      }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       if (requestId !== requestIdRef.current) return;
@@ -435,6 +453,7 @@ export default function BuscarPage() {
       if (!state.append) {
         setDocuments([]);
         setMeta(null);
+        setSelectedPreviewId(null);
       }
     } finally {
       if (requestId === requestIdRef.current) {
@@ -479,6 +498,7 @@ export default function BuscarPage() {
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
+    setSelectedPreviewId(null);
     triggerSearch(value, filters, false);
   };
 
@@ -495,6 +515,7 @@ export default function BuscarPage() {
       // Keep division value visible but validation will block the request.
     }
     setFilters(nextFilters);
+    setSelectedPreviewId(null);
     triggerSearch(query, nextFilters, true);
   };
 
@@ -510,8 +531,16 @@ export default function BuscarPage() {
     void runSearch({ q: query, filters, offset: nextOffset, append: true });
   };
 
-  const handleOpenDocument = (id: string) => {
-    router.push(`/documentos?id=${encodeURIComponent(id)}`);
+  const handleDocumentActivate = (id: string) => {
+    if (window.matchMedia("(min-width: 1024px)").matches) {
+      setSelectedPreviewId(id);
+    } else {
+      router.push(`/documentos?id=${encodeURIComponent(id)}`);
+    }
+  };
+
+  const handleClosePreview = () => {
+    setSelectedPreviewId(null);
   };
 
   const showEmpty = !loading && !errorMessage && documents.length === 0 && !divisionError;
@@ -649,7 +678,22 @@ export default function BuscarPage() {
           {loading && !loadingMore ? <SkeletonRows /> : null}
 
           {!loading && !errorMessage && documents.length > 0 ? (
-            <ResultsList documents={documents} onOpen={handleOpenDocument} />
+            <div className={selectedPreviewDoc ? "flex flex-col gap-4 lg:flex-row lg:items-start" : undefined}>
+              <div className={selectedPreviewDoc ? "min-w-0 flex-1" : undefined}>
+                <ResultsList documents={documents} onOpen={handleDocumentActivate} selectedId={selectedPreviewId} />
+              </div>
+              {selectedPreviewDoc ? (
+                <DocumentoPreview
+                  key={selectedPreviewDoc.id}
+                  documentoId={selectedPreviewDoc.id}
+                  titulo={selectedPreviewDoc.titulo}
+                  estado={selectedPreviewDoc.estado}
+                  fichaHref={`/documentos?id=${encodeURIComponent(selectedPreviewDoc.id)}`}
+                  onClose={handleClosePreview}
+                  className="hidden lg:block lg:w-[40%] lg:shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+                />
+              ) : null}
+            </div>
           ) : null}
 
           {loadingMore ? (
