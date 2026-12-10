@@ -137,8 +137,14 @@ async function computeSha256Hex(file: File): Promise<string> {
 }
 
 function suggestKeywordsFromTitle(title: string): string[] {
-  const normalized = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const tokens = normalized.split(/[^a-z0-9ñ]+/i).map((t) => t.trim()).filter(Boolean);
+  const normalized = title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const tokens = normalized
+    .split(/[^a-z0-9ñ]+/i)
+    .map((t) => t.trim())
+    .filter(Boolean);
   const seen = new Set<string>();
   const suggestions: string[] = [];
   for (const token of tokens) {
@@ -153,6 +159,68 @@ function suggestKeywordsFromTitle(title: string): string[] {
     if (suggestions.length >= 12) break;
   }
   return suggestions;
+}
+
+const PDF_TEXT_STOPWORDS = new Set([
+  ...TITLE_STOPWORDS,
+  "pagina", "paginas", "ejercicio", "ejercicios", "actividad", "actividades",
+  "nombre", "apellido", "fecha", "curso", "colegio", "escuela", "alumno",
+  "alumna", "profesor", "profesora", "evaluacion", "tema", "temas",
+  "objetivo", "objetivos", "consigna", "consignas", "responder", "completar",
+  "leer", "siguiente", "siguientes", "texto", "punto", "puntos",
+]);
+
+function extractKeywordCandidatesFromText(text: string, limit = 10): string[] {
+  const normalized = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const tokens = normalized
+    .split(/[^a-z0-9ñ]+/i)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const counts = new Map<string, number>();
+  for (const token of tokens) {
+    if (token.length < 4) continue;
+    if (/^\d+$/.test(token)) continue;
+    if (COURSE_TOKEN_RE.test(token)) continue;
+    if (PDF_TEXT_STOPWORDS.has(token)) continue;
+    const key = normalizeKeywordKey(token);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([token]) => token);
+}
+
+async function extractPdfKeywordSuggestions(file: File): Promise<string[]> {
+  if (getFileExtension(file.name) !== ".pdf") return [];
+  try {
+    const pdfjs = await import("pdfjs-dist");
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      "pdfjs-dist/build/pdf.worker.min.mjs",
+      import.meta.url,
+    ).toString();
+    const data = await file.arrayBuffer();
+    const loadingTask = pdfjs.getDocument({ data, useSystemFonts: true });
+    const pdf = await loadingTask.promise;
+    try {
+      const page = await pdf.getPage(1);
+      const content = await page.getTextContent();
+      const text = content.items
+        .map((item) => ("str" in item ? String(item.str) : ""))
+        .join(" ");
+      if (text.replace(/\s+/g, "").length < 50) return [];
+      return extractKeywordCandidatesFromText(text, 10);
+    } finally {
+      await pdf.destroy();
+    }
+  } catch {
+    // Scanned/image-only PDF or extraction failure: no OCR, no suggestions.
+    return [];
+  }
 }
 
 function buildUploadHeaders(file: File, token: string | undefined): HeadersInit {
@@ -223,6 +291,10 @@ function CargarPageContent() {
   const [courses, setCourses] = useState<CourseRow[]>([makeDefaultCourse()]);
   const [keywords, setKeywords] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState("");
+  const [pdfExtraction, setPdfExtraction] = useState<{ fileName: string; keywords: string[] }>({
+    fileName: "",
+    keywords: [],
+  });
   const [declaracionCatedra, setDeclaracionCatedra] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
 
@@ -266,10 +338,47 @@ function CargarPageContent() {
     return () => { active = false; };
   }, []);
 
+  const firstPdf = selectedFiles.find((item) => getFileExtension(item.file.name) === ".pdf")?.file ?? null;
+  const firstPdfName = firstPdf?.name ?? null;
+
+  useEffect(() => {
+    if (!firstPdf || !firstPdfName) return;
+
+    let active = true;
+    void (async () => {
+      const extracted = await extractPdfKeywordSuggestions(firstPdf);
+      if (!active) return;
+      setPdfExtraction({ fileName: firstPdfName, keywords: extracted });
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [firstPdf, firstPdfName]);
+
+  const effectivePdfSuggestions = useMemo(
+    () => (firstPdfName && pdfExtraction.fileName === firstPdfName ? pdfExtraction.keywords : []),
+    [firstPdfName, pdfExtraction],
+  );
+  const effectivePdfSuggestionsLoading = Boolean(firstPdfName) && pdfExtraction.fileName !== firstPdfName;
+
   const suggestedKeywords = useMemo(() => {
     const existing = new Set(keywords.map(normalizeKeywordKey));
-    return suggestKeywordsFromTitle(titulo).filter((k) => !existing.has(normalizeKeywordKey(k)));
-  }, [titulo, keywords]);
+    const merged: string[] = [];
+    const seen = new Set<string>();
+
+    for (const source of [suggestKeywordsFromTitle(titulo), effectivePdfSuggestions]) {
+      for (const token of source) {
+        const key = normalizeKeywordKey(token);
+        if (!key || existing.has(key) || seen.has(key)) continue;
+        seen.add(key);
+        merged.push(token);
+        if (merged.length >= 12) return merged;
+      }
+    }
+
+    return merged;
+  }, [titulo, keywords, effectivePdfSuggestions]);
 
   const filteredMaterias = useMemo(() => {
     const q = materiaQuery.trim().toLowerCase();
@@ -284,7 +393,7 @@ function CargarPageContent() {
   function resetForm() {
     setTitulo(""); setDescripcion(""); setEscuelaId(""); setTipo("FOTOCOPIA");
     setMateriaIds([]); setProfesorIds([]); setCourses([makeDefaultCourse()]);
-    setKeywords([]); setKeywordInput(""); setDeclaracionCatedra(false);
+    setKeywords([]); setKeywordInput(""); setPdfExtraction({ fileName: "", keywords: [] }); setDeclaracionCatedra(false);
     setSelectedFiles([]); setSubmitError(null); setDocumentoId(null);
     setBorradorArchivos([]); setSuccessDocumentoId(null); setMateriaQuery(""); setProfesorQuery("");
   }
@@ -745,9 +854,12 @@ function CargarPageContent() {
                 ))}
               </div>
             ) : null}
+            {effectivePdfSuggestionsLoading ? (
+              <p className="mt-4 text-sm text-slate-600">Leyendo la primera página del PDF para sugerir palabras clave…</p>
+            ) : null}
             {suggestedKeywords.length > 0 ? (
               <div className="mt-4">
-                <p className="text-sm font-medium text-slate-700">Sugerencias del título</p>
+                <p className="text-sm font-medium text-slate-700">Sugerencias (título y primera página)</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {suggestedKeywords.map((suggestion) => (
                     <button key={suggestion} type="button" onClick={() => addKeyword(suggestion)} disabled={submitting || keywords.length >= MAX_KEYWORDS}
@@ -756,6 +868,7 @@ function CargarPageContent() {
                     </button>
                   ))}
                 </div>
+                <p className="mt-2 text-xs text-slate-500">Las sugerencias automáticas se toman del título y, si el PDF tiene texto, de la primera página. Los PDF escaneados no se procesan con OCR.</p>
               </div>
             ) : null}
           </section>
