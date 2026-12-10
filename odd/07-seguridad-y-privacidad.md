@@ -79,8 +79,8 @@ Visible solo para `ADMIN`. Sin contenido de archivos, sin URLs firmadas, sin tok
 
 ## Transporte y cabeceras
 
-- HTTPS en todo el camino (Vercel y Render lo proveen).
-- CORS: solo el origen del frontend (`CORS_ORIGINS`). Nunca `origin: true`.
+- HTTPS en todo el camino (Render lo provee para el servicio público).
+- CORS: en producción el frontend y la API comparten el mismo origen (servicio único en Render), por lo que `CORS_ORIGINS` importa solo para desarrollo local (`http://localhost:3000`). Nunca `origin: true`.
 - Swagger (`/api`) desactivado en producción por defecto.
 - Cabeceras de seguridad básicas en Next (`X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors` restrictivo).
 

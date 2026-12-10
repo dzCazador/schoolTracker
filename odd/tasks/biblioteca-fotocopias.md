@@ -15,7 +15,7 @@ Búsqueda inmediata en el mostrador y carga sin pasar por la librería. Costo ce
 - Carga de uno o varios archivos con alta rápida de catálogos (`06`).
 - Login con dos cuentas compartidas: kiosco (`ADMIN`) y profesores (`PROFESOR`, solo carga) (`07`).
 - Importación de la carpeta actual, dry-run primero (`10`).
-- Despliegue en Vercel, backend gratuito, Supabase (`11`).
+- Despliegue en Render (servicio único: API + frontend estático), Supabase (`11`).
 
 ## Out of scope
 - Impresión desde la app; cobro; stock; OCR; búsqueda en contenido de PDF; notificaciones; versionado de archivos. Ver `01`.
@@ -25,7 +25,7 @@ Búsqueda inmediata en el mostrador y carga sin pasar por la librería. Costo ce
 ## Constraints
 - Stack de RHPro: Next.js App Router, NestJS, Prisma, Tailwind, shadcn, sonner, Joi, Swagger.
 - Almacenamiento: Supabase por defecto; Drive como alternativa, decisión pendiente (`decisiones-abiertas.md`, punto 10). El código debe usar el puerto `StoragePort`.
-- Archivos nunca pasan por la API en la subida (límite de 4,5 MB en Vercel).
+- Archivos nunca pasan por la API en la subida (subida directa a Supabase con URL firmada).
 - Carpeta original de `Fotocopias de Escuelas` nunca se modifica.
 - Declaración de cátedra obligatoria para guardar.
 - Respaldos fuera del proveedor (Supabase gratuito no respalda).
@@ -65,7 +65,7 @@ andu). Smoke en vivo: GET /api/escuelas 200, POST /api/materias crea y segundo m
 - [ ] T-10 Ficha `/documentos/[id]` y formulario `/cargar` con progreso por archivo, combobox con alta rápida, declaración de cátedra (`09`). Ruta: delegated direct.
 - [ ] T-11 Importación: script con dry-run, clasificación, exclusiones, `revision.csv`, `--apply` idempotente, `--desde-revision` (`10`). Ruta: delegated direct. Bloqueada por decisiones 4, 13.
 - [ ] T-12 Cola de revisión y administración: `/admin/revision`, `/admin/catalogos`, `/admin/usuarios`, `/admin/auditoria` (`09`). Ruta: delegated direct.
-- [ ] T-13 Despliegue: Supabase (proyecto, bucket privado), backend en servicio gratuito, frontend en Vercel, variables, CORS, `/health`. Ruta: inline para configuración, verificación por worker. Bloqueada por decisiones 2, 3, 10.
+- [ ] T-13 Despliegue en Render (servicio único: API + frontend estático), Supabase (proyecto, bucket privado), variables, CORS, `/api/health`. Ruta: inline para configuración, verificación por worker. Decisiones 2, 3, 10 resueltas.
 - [ ] T-14 Respaldos y mantenimiento: export semanal de base documentado, copia de archivos, jobs de limpieza de borradores y purga, prueba de restauración (`07`, `11`). Ruta: inline.
 - [ ] T-15 Verificación final: builds, lint, typecheck, checklist de búsqueda (20 casos), checklist de acceso por rol, smoke en producción (`12`). Ruta: per-action worker.
 - [ ] T-16 Guía de uso breve para bibliotecaria y, luego, para profesores (carpeta `docs/`). Ruta: inline.

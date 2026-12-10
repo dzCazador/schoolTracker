@@ -28,7 +28,7 @@ Si la firma no coincide con la extensión, se rechaza con `422 SIGNATURE_MISMATC
 
 ## Flujo de subida (dos pasos, sin pasar archivos por la API)
 
-Los archivos van directo al almacenamiento. Así no aplica el límite de 4,5 MB de Vercel, ni la API carga con archivos grandes (`03`).
+Los archivos van directo al almacenamiento. Así la API no carga con binarios grandes y no depende de límites de body del hosting (`03`).
 
 1. **Crear borrador**: el formulario envía metadatos y la lista de archivos (nombre, tamaño, tipo, sha256 calculado en el navegador con Web Crypto).
    - La API valida metadatos, rechaza tipos y tamaños no permitidos, y verifica si algún sha256 ya existe.
@@ -41,7 +41,7 @@ Si el usuario cierra la pestaña a mitad de camino, el documento queda en `PENDI
 
 ### Variante Google Drive
 
-Con el adaptador de Drive, `iniciarSubida` devuelve una sesión reanudable de Drive creada por el backend. La URL de sesión es una credencial temporal y solo se entrega al usuario autenticado. Si el backend no puede conceder eso, la alternativa es que el navegador suba al backend, que reenvía a Drive en stream. Esa alternativa obliga a que el backend no esté en Vercel (límite de 4,5 MB).
+Con el adaptador de Drive, `iniciarSubida` devuelve una sesión reanudable de Drive creada por el backend. La URL de sesión es una credencial temporal y solo se entrega al usuario autenticado. Si el backend no puede conceder eso, la alternativa es que el navegador suba al backend, que reenvía a Drive en stream. Esa alternativa obliga a que el backend acepte bodies grandes (no aplica al diseño elegido de subida directa).
 
 ## Metadatos del documento al cargar
 

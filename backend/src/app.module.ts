@@ -11,6 +11,7 @@ import { DocumentosModule } from './documentos/documentos.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
+import { HealthController } from './health/health.controller.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { RolesGuard } from './common/guards/roles.guard.js';
     CatalogosModule,
     DocumentosModule,
   ],
+  controllers: [HealthController],
   providers: [
     {
       provide: APP_GUARD,

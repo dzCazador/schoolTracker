@@ -92,7 +92,7 @@ Campos (validados con class-validator):
 
 | MÃ©todo | Ruta | Acceso | DescripciÃ³n |
 |---|---|---|---|
-| GET | `/health` | PÃºblico | Estado del servicio y de la base. Sin datos internos |
+| GET | `/api/health` | Público | Estado del servicio y de la base (`{ status, database }`). Sin datos internos |
 
 ## Errores de negocio
 

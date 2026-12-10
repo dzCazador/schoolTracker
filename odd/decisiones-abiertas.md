@@ -19,6 +19,7 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 | 13 | Inclusión de "Pautas institucionales" | Importar como `INSTITUCIONAL` solo si la bibliotecaria confirma | Excluir | T-11 |
 | 14 | Significado de "IFCA" en los nombres | Se guarda como texto buscable, sin campo propio | Campo de programa (requiere confirmar qué es) | T-02 |
 | 15 | División vacía y filtros por curso/división | Confirmado por usuario: división vacía = todas las divisiones del curso; filtros estructurados por año lectivo, curso y división en búsqueda | — | T-02, T-05, T-09 |
+| 16 | Despliegue y forma de entrega | Confirmado por usuario: un solo servicio en Render (API + frontend estático exportado por Next); la ficha usa `/documentos?id=<uuid>` (sin segmento dinámico). Vercel descartado. | Frontend separado en Vercel | T-08, T-10, T-13 |
 
 ## Confirmaciones ya resueltas
 

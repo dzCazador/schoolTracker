@@ -69,6 +69,11 @@ export const envSchema = Joi.object({
 
   // --- Documentation ----------------------------------------------------------
   SWAGGER_HABILITADO: flag(),
+
+  // --- Frontend estático (servicio único) ------------------------------------
+  // Ruta al build exportado del frontend (frontend/out). Opcional: por defecto se
+  // resuelve relativo al backend compilado. Si no existe, la API sigue funcionando.
+  FRONTEND_DIST: Joi.string().trim().allow('').optional(),
 });
 
 /**

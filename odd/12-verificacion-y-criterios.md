@@ -101,12 +101,12 @@ Criterio global: 18 de 20 casos correctos en la primera ejecución. Cada fallo s
 
 ## Checklist de smoke en producción
 
-- [ ] Login desde Vercel con el usuario `ADMIN`.
+- [ ] Login desde Render con el usuario `ADMIN`.
 - [ ] Búsqueda de `mat 2026` devuelve resultados.
 - [ ] Descarga de un PDF desde el resultado.
 - [ ] Carga de un PDF de prueba, búsqueda de su título, y eliminación posterior (como `ADMIN`).
 - [ ] Ingreso con la cuenta de profesores: búsqueda, descarga y carga funcionan; el menú no muestra administración ni edición.
-- [ ] `/health` responde.
+- [ ] `/api/health` responde.
 - [ ] Respaldo de base generado y restaurado en un proyecto de prueba.
 
 ## Definición de terminado (fase 1)

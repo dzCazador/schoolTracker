@@ -9,12 +9,12 @@
 | Base de datos | **PostgreSQL en Supabase (plan gratuito)** | SQLite: necesita disco persistente. Vercel no lo tiene (ver límites) |
 | Archivos | **Supabase Storage, bucket privado** por defecto. **Google Drive** como adaptador alternativo (ver sección siguiente) | Guardar archivos en la base o en el disco del backend: se pierden o crecen sin control |
 | Autenticación | JWT propio emitido por Nest, contraseñas con argon2id | Supabase Auth: dejaría dos fuentes de verdad para permisos |
-| Frontend hosting | Vercel (plan Hobby) | — |
-| Backend hosting | Servicio Node gratuito tipo Render (a confirmar al desplegar) | Backend en Vercel: más frágil con Nest y sin ventaja para esta carga |
+| Frontend | Export estático de Next (`output: 'export'`, carpeta `frontend/out`) servido por el mismo backend Nest | Vercel separado: suma un despliegue/origen y CORS; no hace falta para uso de mostrador |
+| Hosting (servicio único) | **Render** Web Service Free (Node), región **Oregon**: sirve API + frontend estático | Vercel: descartado para esta etapa. Render free Postgres: descartado (se usa Supabase) |
 
 ### Por qué no SQLite
 
-SQLite es un archivo en disco. Vercel ejecuta funciones con sistema de archivos efímero: el archivo se pierde en cada despliegue o reinicio. Para usar SQLite habría que alquilar un servidor con disco (VPS), lo que deja de ser gratis. Como los archivos ya van a Supabase, usar también su Postgres gratuito simplifica el despliegue. El schema de Prisma se mantiene portable: si más adelante se quiere SQLite en un VPS, el cambio es el `provider` y ajustar tipos.
+SQLite es un archivo en disco. Render Free usa filesystem efímero (se pierde en cada deploy/reinicio) y no ofrece disco persistente en el plan gratuito; por eso tampoco conviene SQLite ahí. Como los archivos ya van a Supabase, usar también su Postgres gratuito simplifica el despliegue. El schema de Prisma se mantiene portable: si más adelante se quiere SQLite en un VPS, el cambio es el `provider` y ajustar tipos.
 
 ### Regla de SQL Server de RHPro
 
@@ -24,11 +24,11 @@ SQLite es un archivo en disco. Vercel ejecuta funciones con sistema de archivos 
 
 | Servicio | Límite relevante | Consecuencia en el diseño |
 |---|---|---|
-| Vercel Functions (Hobby) | Body de request máximo 4,5 MB; 413 si se excede | Los archivos **no pasan por la API**: se suben directo a Supabase con URL firmada (`06`) |
 | Supabase Free | 500 MB de base; 1 GB de storage; ~5 GB de egress por mes | El corpus actual ocupa ~102 MB: entra con holgura. Medir egress si crece el uso |
+| API / uploads | Los archivos **no pasan por la API**: se suben directo a Supabase con URL firmada (`06`) | Evita cargar el servicio con binarios y mantiene la regla aunque cambie el hosting |
 | Supabase Free | Proyecto se pausa tras ~7 días sin actividad | Ver operación en `11`: no se pierde data, pero hay que reactivarlo |
 | Supabase Free | Sin backups automáticos | Respaldo propio obligatorio (`07`, `11`) |
-| Servicio Node gratuito | Suele dormirse sin tráfico y tardar en despertar | Aceptable para uso de mostrador; confirmar límites vigentes al desplegar |
+| Render Free (web service) | Se duerme tras 15 min sin tráfico entrante; arranque en frío ~1 min. 0,1 CPU / 512 MB RAM. Filesystem efímero (nada local persiste; todo dato en Supabase). 750 h gratis/mes (un servicio 24x7 usa ~720 h en mes de 30 días) | Aceptable para mostrador; el cold start es la principal limitación. No usar Render Postgres free |
 
 Las cifras se tomaron de la documentación pública consultada al armar esta spec. **Verificarlas antes de desplegar**, porque los planes cambian.
 
@@ -65,14 +65,16 @@ El backend accede a los archivos solo a través de un puerto `StoragePort` (oper
 
 ```
  Navegador (bibliotecaria, profesor, mostrador)
-   │  HTML/JS                         │  JSON + Bearer JWT
-   ▼                                  ▼
- Next.js en Vercel ───────────►  API NestJS (servicio Node gratuito)
-                                      │ Prisma                 │ service key (solo backend)
-                                      ▼                        ▼
-                               PostgreSQL (Supabase)   Storage privado (Supabase)
-                                                              ▲
- Subida y descarga: el navegador usa URLs firmadas ───────────┘
+   │  HTML/JS + JSON + Bearer JWT (mismo origen)
+   ▼
+ Render (servicio Node único, Free, Oregon)
+   ├─ sirve frontend estático (export de Next)
+   └─ API NestJS (/api)
+        │ Prisma                 │ service key (solo backend)
+        ▼                        ▼
+ PostgreSQL (Supabase)   Storage privado (Supabase)
+                                ▲
+ Subida y descarga: el navegador usa URLs firmadas ──┘
 ```
 
 ## Estructura del repositorio (propuesta)
