@@ -53,12 +53,12 @@ export class AuthService {
       }),
     ]);
 
+    // iss/aud come from JwtModule signOptions. Repeating them in the payload makes
+    // jsonwebtoken throw "Bad options.audience ... payload already has an aud property".
     const payload = {
       sub: usuario.id,
       usuario: usuario.usuario,
       rol: usuario.rol as 'ADMIN' | 'PROFESOR',
-      iss: 'school-tracker',
-      aud: 'school-tracker-web',
     };
 
     const accessToken = await this.jwt.signAsync(payload);
