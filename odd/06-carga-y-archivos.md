@@ -5,7 +5,7 @@
 | Regla | Valor |
 |---|---|
 | Tipos permitidos | PDF, DOCX, JPG/JPEG, PNG |
-| Tamaño máximo por archivo | 50 MB (configurable, `UPLOAD_MAX_MB`) |
+| Tamaño máximo por archivo | 50 MB (configurable, `UPLOAD_MAX_MB`, default 50) |
 | Archivos por documento | Hasta 10 |
 | Validación | Por **firma de archivo** (bytes iniciales), no solo por extensión |
 

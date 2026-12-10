@@ -64,7 +64,7 @@ export const envSchema = Joi.object({
   GOOGLE_CLIENT_SECRET: requeridoSi('GOOGLE_DRIVE', Joi.string().trim()),
   GOOGLE_REFRESH_TOKEN: requeridoSi('GOOGLE_DRIVE', Joi.string().trim()),
   GOOGLE_DRIVE_FOLDER_ID: requeridoSi('GOOGLE_DRIVE', Joi.string().trim()),
-  UPLOAD_MAX_MB: enteroDesde(1).default(20),
+  UPLOAD_MAX_MB: enteroDesde(1).default(50),
   SIGNED_URL_TTL_SEC: enteroDesde(1).default(300),
 
   // --- Documentation ----------------------------------------------------------

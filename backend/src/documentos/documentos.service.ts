@@ -138,7 +138,7 @@ export class DocumentosService {
     private readonly config: ConfigService,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
   ) {
-    this.uploadMaxBytes = this.config.get<number>('UPLOAD_MAX_MB', 20) * 1024 * 1024;
+    this.uploadMaxBytes = this.config.get<number>('UPLOAD_MAX_MB', 50) * 1024 * 1024;
     this.signedUrlTtlSec = this.config.get<number>('SIGNED_URL_TTL_SEC', 300);
   }
 

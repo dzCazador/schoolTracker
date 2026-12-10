@@ -1133,7 +1133,7 @@ async function runApply({ records, errors, reporteDir, usuario, origen }) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const bucket = process.env.STORAGE_BUCKET;
-  const maxMb = Number(process.env.UPLOAD_MAX_MB ?? '20');
+  const maxMb = Number(process.env.UPLOAD_MAX_MB ?? '50');
 
   if (!databaseUrl || !directUrl) {
     throw new Error('Faltan DATABASE_URL y/o DIRECT_URL en el entorno.');
@@ -1391,7 +1391,7 @@ async function main() {
   }
 
   // Size check (report only; apply also checks)
-  const maxMb = Number(process.env.UPLOAD_MAX_MB ?? '20');
+  const maxMb = Number(process.env.UPLOAD_MAX_MB ?? '50');
   for (const rec of records) {
     if (rec.tamanio_bytes > maxMb * 1024 * 1024) {
       rec.motivo = (rec.motivo ? rec.motivo + '; ' : '') + `Supera UPLOAD_MAX_MB (${maxMb} MB)`;

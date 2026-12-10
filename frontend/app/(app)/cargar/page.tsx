@@ -31,7 +31,7 @@ import {
 } from "../../lib/pdf-autocomplete";
 
 const MAX_FILES = 10;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_KEYWORDS = 15;
 const MIN_KEYWORD_LENGTH = 2;
 const MAX_KEYWORD_LENGTH = 60;

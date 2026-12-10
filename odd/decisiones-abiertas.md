@@ -50,3 +50,32 @@ Cada punto tiene un **default** que la spec ya usa. Si el usuario no cambia nada
 
 - Si se elige Drive (punto 10) con la cuenta personal de la librería, hay que contemplar que una pérdida o bloqueo de esa cuenta afecta a todo el corpus. El respaldo mensual fuera de Drive deja de ser opcional.
 - Si se importan los sensibles (punto 4), el alcance de seguridad sube y la spec de `07` no alcanza: habría que revisarla antes.
+
+## Cierre por defaults (confirmado por usuario)
+
+Se aplican los defaults de la tabla. Estado real contra la implementación:
+
+| # | Decisión final | Estado |
+|---|---|---|
+| 1 | Login obligatorio (cuentas compartidas ADMIN y PROFESOR) | Implementado (T-03) |
+| 2 | Backend en Render (servicio Node gratuito) | Implementado y desplegado (T-13) |
+| 3 | Supabase en Oregon `us-west-2` | Proyecto existente. El default pedía la región más cercana a Argentina (São Paulo), pero el proyecto ya fue creado en Oregon y no se puede mover de región sin recrearlo. Se mantiene Oregon |
+| 4 | Sensibles fuera de la importación; la app no los acepta | Implementado (exclusiones en T-11) |
+| 5 | Filtros ocultos bajo "Filtros" | Implementado (T-09) |
+| 6 | Sin tests automatizados generados; verificación con build, lint y checklist | Vigente (`12`) |
+| 7 | Curso 1 a 6 con división libre, mostrado como "2° A" | Implementado (T-02, T-06) |
+| 8 | Usuarios creados por ADMIN; profesores sin cuenta propia (cuentas compartidas) | Implementado (T-03, T-12) |
+| 9 | Búsqueda dentro de PDF fuera de fase 1 | Fuera de alcance, sin cambios |
+| 10 | Supabase Storage, bucket privado, URL firmada | Implementado (T-05, T-07) |
+| 11 | Tamaño máximo por archivo: **50 MB** | Aplicado por decisión del usuario (sobre el default). Configurable con `UPLOAD_MAX_MB` (default 50). Recordar actualizar la variable en Render; el bucket no tiene límite propio y Supabase Free admite hasta 50 MB por objeto |
+| 12 | Sesión de 8 horas sin renovación | Implementado (`JWT_EXPIRES_IN=8h`) |
+| 13 | Pautas institucionales importadas como INSTITUCIONAL, asociadas a la escuela | Aplicado (confirmado en "Confirmaciones ya resueltas") |
+| 14 | IFCA como texto buscable, sin campo propio | Implementado |
+| 15 | División vacía = todas las divisiones; filtros estructurados | Implementado (T-02, T-09) |
+| 16 | Un servicio en Render; ficha `/documentos?id=` | Implementado (T-08, T-10, T-13) |
+| 17 | Palabras clave manuales (máx. 15), indexadas; sugerencias sin OCR | Implementado (T-10, T-17) |
+| 18 | PROFESOR y ADMIN confirman; PROFESOR solo confirma lo que creó | Implementado (T-05) |
+| 19 | Autocompletado en el navegador con `pdfjs-dist`, sin OCR | Implementado (T-17) |
+| 20 | Sin respaldos (riesgo aceptado) | Cancelado (T-14) |
+
+Pendiente que sí queda abierto y no es una decisión: T-18 (acciones de administración en la ficha) y el smoke de navegador de T-05, T-10 y T-15.

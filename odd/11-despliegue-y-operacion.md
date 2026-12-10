@@ -28,7 +28,7 @@ Solo nombres y propósito. Los valores nunca se versionan.
 | `SUPABASE_SERVICE_ROLE_KEY` | Solo si `SUPABASE`. Nunca al frontend |
 | `STORAGE_BUCKET` | Nombre del bucket privado |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_DRIVE_FOLDER_ID` | Solo si `GOOGLE_DRIVE` |
-| `UPLOAD_MAX_MB` | Tamaño máximo por archivo (default 20) |
+| `UPLOAD_MAX_MB` | Tamaño máximo por archivo (default 50) |
 | `SIGNED_URL_TTL_SEC` | Duración de la descarga firmada (default 300) |
 | `SWAGGER_HABILITADO` | `true` o `false` (default vacío; desactivado en producción) |
 | `NODE_ENV` | `production` |

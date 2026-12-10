@@ -28,7 +28,7 @@ Esta guía es para usar la cuenta compartida de profesores.
 ## Cómo cargar un documento
 
 1. Entrá en **Cargar documento**.
-2. **Archivos**: seleccioná uno o más archivos (PDF, DOCX, JPG o PNG). Máximo 10 archivos y hasta 20 MB por archivo.
+2. **Archivos**: seleccioná uno o más archivos (PDF, DOCX, JPG o PNG). Máximo 10 archivos y hasta 50 MB por archivo.
 3. Si elegís un PDF, la app intenta completar datos desde el nombre del archivo y la primera página.
 4. Revisá los datos completados: los campos autocompletados muestran la marca **auto**. Podés cambiarlos o usar **Quitar autocompletado** para limpiar solo esos campos.
 5. Si el PDF es un escaneo, no se completa nada y tenés que cargar los datos a mano. No se usa OCR.
