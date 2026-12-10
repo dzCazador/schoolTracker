@@ -8,6 +8,7 @@
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",
+    "start:prod": "node dist/main.js",
     "lint": "oxlint src/",
     "usuario:crear-admin": "node --env-file=.env scripts/crear-admin.mjs"
   },

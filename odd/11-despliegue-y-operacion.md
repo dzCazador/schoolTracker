@@ -53,7 +53,7 @@ Todas se validan con Joi al arranque, con `allowUnknown: true`. Si falta una obl
    - `NODE_ENV=production` explícito en el build del frontend: si el entorno trae otro valor (reproducido con `development`), Next prerenderiza `/_global-error` con React de desarrollo y falla con `Cannot read properties of null (reading 'useContext')`. Además, la variable `NODE_ENV` del servicio en Render debe ser exactamente `production`.
    - `--include=dev` es obligatorio: Render define `NODE_ENV=production` y `npm ci` omitiría `@nestjs/cli`, `prisma` y `typescript`, que el build necesita. Verificado localmente con `NODE_ENV=production`: exit 0, deja `backend/dist/main.js` y `frontend/out/index.html`.
    - Error observado en el primer deploy (`nest: not found`): el build corrió sin instalar dependencias y sin el paso de frontend. Causa: comando de build por defecto (`npm run build`) con Root Directory distinto de la raíz. Solución: Root directory vacío y el comando de arriba.
-   - Start command: `npm --prefix backend run start:prod`
+   - Start command: `npm --prefix backend run start:prod` (script `node dist/main.js`; escribir exactamente `start:prod`, sin abreviar)
    - Health check path: `/api/health`
    - Variables de entorno: las de la tabla anterior (no cargar `DIRECT_URL` en Render; se usa solo para migraciones manuales).
 6. **Migraciones (limitación conocida del plan Free)**: Render Free no tiene pre-deploy command. Ejecutar `prisma migrate deploy` manualmente desde una máquina de desarrollo con `DIRECT_URL` apuntando a la base de Supabase, antes o después del primer deploy según corresponda.
