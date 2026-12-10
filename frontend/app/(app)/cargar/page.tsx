@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RoleGuard } from "../../components/role-guard";
 import { ApiError } from "../../services/api";
@@ -20,6 +20,15 @@ import {
   type CrearBorradorInput,
   type DocumentoTipo,
 } from "../../services/documentos";
+import {
+  extraerTextoPrimeraPagina,
+  extractKeywordCandidatesFromText,
+  inferirDocumento,
+  normalizeKeywordKey,
+  suggestKeywordsFromTitle,
+  type InferenciaDocumento,
+  type PdfTextoResultado,
+} from "../../lib/pdf-autocomplete";
 
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -54,16 +63,6 @@ const CURSO_OPTIONS = [
   { value: "6", label: "6°" },
 ];
 
-const TITLE_STOPWORDS = new Set([
-  "para", "profe", "profesor", "profesora", "trabajo", "semana", "cuadernillo", "propuesta", "instancia",
-  "cierre", "lectivo", "fotocopia", "documento", "ano", "anos", "grado", "division", "turno", "manana",
-  "tarde", "noche", "cpem", "epet", "epea", "jardin", "del", "las", "los", "con", "por", "una", "uno",
-  "unes", "unos", "unas", "curso", "ciclo", "basico", "orientado", "taller", "clase", "actividades",
-  "actividad", "material", "teorico", "teoria", "practico", "evaluacion", "final",
-]);
-
-const COURSE_TOKEN_RE = /^(?:[1-6](?:ro|do|to|vo|mo|ero|ndo|rto)?|primero|segundo|tercero|cuarto|quinto|sexto)$/i;
-
 type UploadStatus = "pendiente" | "subiendo" | "listo" | "error";
 
 type SelectedFile = {
@@ -81,6 +80,41 @@ type CourseRow = {
   division: string;
 };
 
+type TouchedFields = {
+  titulo: boolean;
+  descripcion: boolean;
+  tipo: boolean;
+  escuelaId: boolean;
+  materiaIds: boolean;
+  profesorIds: boolean;
+  courses: boolean;
+  keywords: boolean;
+};
+
+type AutoFillSnapshot = {
+  fileName: string;
+  campos: string[];
+  valores: {
+    titulo?: string;
+    tipo?: DocumentoTipo;
+    escuelaId?: string;
+    materiaIds?: string[];
+    profesorIds?: string[];
+    cursos?: CourseRow[];
+  };
+};
+
+const EMPTY_TOUCHED: TouchedFields = {
+  titulo: false,
+  descripcion: false,
+  tipo: false,
+  escuelaId: false,
+  materiaIds: false,
+  profesorIds: false,
+  courses: false,
+  keywords: false,
+};
+
 function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -90,10 +124,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function normalizeKeywordKey(value: string): string {
-  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 }
 
 function getFileExtension(name: string): string {
@@ -136,91 +166,24 @@ async function computeSha256Hex(file: File): Promise<string> {
   return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function suggestKeywordsFromTitle(title: string): string[] {
-  const normalized = title
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-  const tokens = normalized
-    .split(/[^a-z0-9ñ]+/i)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  const seen = new Set<string>();
-  const suggestions: string[] = [];
-  for (const token of tokens) {
-    if (token.length < 4) continue;
-    if (/^\d+$/.test(token)) continue;
-    if (COURSE_TOKEN_RE.test(token)) continue;
-    if (TITLE_STOPWORDS.has(token)) continue;
-    const key = normalizeKeywordKey(token);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    suggestions.push(token);
-    if (suggestions.length >= 12) break;
-  }
-  return suggestions;
+function sameStringArray(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((value, index) => value === b[index]);
 }
 
-const PDF_TEXT_STOPWORDS = new Set([
-  ...TITLE_STOPWORDS,
-  "pagina", "paginas", "ejercicio", "ejercicios", "actividad", "actividades",
-  "nombre", "apellido", "fecha", "curso", "colegio", "escuela", "alumno",
-  "alumna", "profesor", "profesora", "evaluacion", "tema", "temas",
-  "objetivo", "objetivos", "consigna", "consignas", "responder", "completar",
-  "leer", "siguiente", "siguientes", "texto", "punto", "puntos",
-]);
-
-function extractKeywordCandidatesFromText(text: string, limit = 10): string[] {
-  const normalized = text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-  const tokens = normalized
-    .split(/[^a-z0-9ñ]+/i)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  const counts = new Map<string, number>();
-  for (const token of tokens) {
-    if (token.length < 4) continue;
-    if (/^\d+$/.test(token)) continue;
-    if (COURSE_TOKEN_RE.test(token)) continue;
-    if (PDF_TEXT_STOPWORDS.has(token)) continue;
-    const key = normalizeKeywordKey(token);
-    if (!key) continue;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))
-    .slice(0, limit)
-    .map(([token]) => token);
-}
-
-async function extractPdfKeywordSuggestions(file: File): Promise<string[]> {
-  if (getFileExtension(file.name) !== ".pdf") return [];
-  try {
-    const pdfjs = await import("pdfjs-dist");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      "pdfjs-dist/build/pdf.worker.min.mjs",
-      import.meta.url,
-    ).toString();
-    const data = await file.arrayBuffer();
-    const loadingTask = pdfjs.getDocument({ data, useSystemFonts: true });
-    const pdf = await loadingTask.promise;
-    try {
-      const page = await pdf.getPage(1);
-      const content = await page.getTextContent();
-      const text = content.items
-        .map((item) => ("str" in item ? String(item.str) : ""))
-        .join(" ");
-      if (text.replace(/\s+/g, "").length < 50) return [];
-      return extractKeywordCandidatesFromText(text, 10);
-    } finally {
-      await pdf.destroy();
-    }
-  } catch {
-    // Scanned/image-only PDF or extraction failure: no OCR, no suggestions.
-    return [];
-  }
+function sameCourses(
+  a: CourseRow[],
+  b: { anioLectivo: string; anioCursada: string | null; division: string | null }[],
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((course, index) => {
+    const other = b[index];
+    return (
+      course.anioLectivo === other.anioLectivo &&
+      course.anioCursada === (other.anioCursada ?? "") &&
+      course.division === (other.division ?? "")
+    );
+  });
 }
 
 function buildUploadHeaders(file: File, token: string | undefined): HeadersInit {
@@ -291,8 +254,10 @@ function CargarPageContent() {
   const [courses, setCourses] = useState<CourseRow[]>([makeDefaultCourse()]);
   const [keywords, setKeywords] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState("");
-  const [pdfExtraction, setPdfExtraction] = useState<{ fileName: string; keywords: string[] }>({
+  const [pdfExtraction, setPdfExtraction] = useState<{ fileName: string; text: string; status: PdfTextoResultado["status"]; keywords: string[] }>({
     fileName: "",
+    text: "",
+    status: "no-pdf",
     keywords: [],
   });
   const [declaracionCatedra, setDeclaracionCatedra] = useState(false);
@@ -313,10 +278,42 @@ function CargarPageContent() {
   const [borradorArchivos, setBorradorArchivos] = useState<BorradorArchivoRespuesta[]>([]);
   const [successDocumentoId, setSuccessDocumentoId] = useState<string | null>(null);
 
+  const [touched, setTouched] = useState<TouchedFields>(EMPTY_TOUCHED);
+  const [autoFill, setAutoFill] = useState<AutoFillSnapshot | null>(null);
+  const autoAppliedRef = useRef<string>("");
+  const maybeApplyInferenceRef = useRef<(fileName: string, text: string, status: PdfTextoResultado["status"]) => void>(() => {});
+  const catalogsLoadingRef = useRef(true);
+  const catalogsRef = useRef<{ escuelas: Escuela[]; materias: Materia[]; profesores: Profesor[] }>({
+    escuelas: [],
+    materias: [],
+    profesores: [],
+  });
+  const touchedRef = useRef<TouchedFields>(EMPTY_TOUCHED);
+  const formRef = useRef({
+    titulo: "",
+    descripcion: "",
+    escuelaId: "",
+    tipo: "FOTOCOPIA" as DocumentoTipo,
+    materiaIds: [] as string[],
+    profesorIds: [] as string[],
+    courses: [makeDefaultCourse()] as CourseRow[],
+    keywords: [] as string[],
+  });
+
+  function markTouched(field: keyof TouchedFields) {
+    setTouched((prev) => {
+      if (prev[field]) return prev;
+      const next = { ...prev, [field]: true };
+      touchedRef.current = next;
+      return next;
+    });
+  }
+
   useEffect(() => {
     let active = true;
     void (async () => {
       setCatalogsLoading(true);
+      catalogsLoadingRef.current = true;
       setCatalogsError(null);
       try {
         const [escuelasData, materiasData, profesoresData] = await Promise.all([
@@ -325,6 +322,7 @@ function CargarPageContent() {
           listarProfesores(),
         ]);
         if (!active) return;
+        catalogsRef.current = { escuelas: escuelasData, materias: materiasData, profesores: profesoresData };
         setEscuelas(escuelasData);
         setMaterias(materiasData);
         setProfesores(profesoresData);
@@ -332,7 +330,10 @@ function CargarPageContent() {
         if (!active) return;
         setCatalogsError(error instanceof ApiError ? error.message : "No se pudieron cargar los catálogos.");
       } finally {
-        if (active) setCatalogsLoading(false);
+        if (active) {
+          catalogsLoadingRef.current = false;
+          setCatalogsLoading(false);
+        }
       }
     })();
     return () => { active = false; };
@@ -341,20 +342,113 @@ function CargarPageContent() {
   const firstPdf = selectedFiles.find((item) => getFileExtension(item.file.name) === ".pdf")?.file ?? null;
   const firstPdfName = firstPdf?.name ?? null;
 
+  function maybeApplyInference(fileName: string, text: string, status: PdfTextoResultado["status"]) {
+    if (!fileName || status === "no-pdf") return;
+    if (autoAppliedRef.current === fileName) return;
+    if (catalogsLoadingRef.current) return;
+
+    autoAppliedRef.current = fileName;
+    const current = formRef.current;
+    const touchedNow = touchedRef.current;
+    const catalogs = catalogsRef.current;
+    const inferred: InferenciaDocumento = inferirDocumento({
+      fileName,
+      text,
+      escuelas: catalogs.escuelas,
+      materias: catalogs.materias,
+      profesores: catalogs.profesores,
+      anioActual: new Date().getFullYear(),
+    });
+
+    const applied: AutoFillSnapshot = { fileName, campos: [], valores: {} };
+
+    if (inferred.titulo && !touchedNow.titulo && current.titulo.trim() === "") {
+      setTitulo(inferred.titulo);
+      applied.valores.titulo = inferred.titulo;
+      applied.campos.push("titulo");
+    }
+    if (inferred.tipo && !touchedNow.tipo) {
+      // The default FOTOCOPIA is not a user choice; only fill when still untouched.
+      setTipo(inferred.tipo);
+      applied.valores.tipo = inferred.tipo;
+      applied.campos.push("tipo");
+    }
+    if (inferred.escuelaId && !touchedNow.escuelaId && current.escuelaId === "") {
+      setEscuelaId(inferred.escuelaId);
+      applied.valores.escuelaId = inferred.escuelaId;
+      applied.campos.push("escuelaId");
+    }
+    if (inferred.materiaIds && inferred.materiaIds.length > 0 && !touchedNow.materiaIds && current.materiaIds.length === 0) {
+      setMateriaIds(inferred.materiaIds);
+      applied.valores.materiaIds = inferred.materiaIds;
+      applied.campos.push("materiaIds");
+    }
+    if (inferred.profesorIds && inferred.profesorIds.length > 0 && !touchedNow.profesorIds && current.profesorIds.length === 0) {
+      setProfesorIds(inferred.profesorIds);
+      applied.valores.profesorIds = inferred.profesorIds;
+      applied.campos.push("profesorIds");
+    }
+    if (inferred.cursos && inferred.cursos.length > 0 && !touchedNow.courses) {
+      const onlyOneUntouchedDefault =
+        current.courses.length === 1 &&
+        current.courses[0].anioCursada.trim() === "" &&
+        current.courses[0].division.trim() === "";
+      if (onlyOneUntouchedDefault) {
+        const inferredRow = inferred.cursos[0];
+        const nextRow: CourseRow = {
+          id: current.courses[0].id,
+          anioLectivo: inferredRow.anioLectivo || current.courses[0].anioLectivo,
+          anioCursada: inferredRow.anioCursada ?? "",
+          division: inferredRow.division ?? "",
+        };
+        setCourses([nextRow]);
+        applied.valores.cursos = [nextRow];
+        applied.campos.push("cursos");
+      }
+    }
+
+    if (applied.campos.length > 0) {
+      setAutoFill(applied);
+    } else {
+      setAutoFill(null);
+    }
+  }
+
+  useEffect(() => {
+    maybeApplyInferenceRef.current = maybeApplyInference;
+    formRef.current = { titulo, descripcion, escuelaId, tipo, materiaIds, profesorIds, courses, keywords };
+  });
+
   useEffect(() => {
     if (!firstPdf || !firstPdfName) return;
 
     let active = true;
     void (async () => {
-      const extracted = await extractPdfKeywordSuggestions(firstPdf);
+      const result = await extraerTextoPrimeraPagina(firstPdf);
       if (!active) return;
-      setPdfExtraction({ fileName: firstPdfName, keywords: extracted });
+      const keywords = result.status === "ok" ? extractKeywordCandidatesFromText(result.text, 10) : [];
+      setPdfExtraction({ fileName: firstPdfName, text: result.text, status: result.status, keywords });
+      maybeApplyInferenceRef.current(firstPdfName, result.text, result.status);
     })();
 
     return () => {
       active = false;
     };
   }, [firstPdf, firstPdfName]);
+
+  // Apply when catalogs finish loading after the PDF was already extracted.
+  useEffect(() => {
+    if (catalogsLoading) return;
+    if (!pdfExtraction.fileName || pdfExtraction.status === "no-pdf") return;
+    if (autoAppliedRef.current === pdfExtraction.fileName) return;
+    // Defer to avoid synchronous setState in effect body (react-hooks/set-state-in-effect).
+    const fileName = pdfExtraction.fileName;
+    const text = pdfExtraction.text;
+    const status = pdfExtraction.status;
+    queueMicrotask(() => {
+      maybeApplyInferenceRef.current(fileName, text, status);
+    });
+  }, [catalogsLoading, pdfExtraction.fileName, pdfExtraction.status, pdfExtraction.text]);
 
   const effectivePdfSuggestions = useMemo(
     () => (firstPdfName && pdfExtraction.fileName === firstPdfName ? pdfExtraction.keywords : []),
@@ -393,9 +487,13 @@ function CargarPageContent() {
   function resetForm() {
     setTitulo(""); setDescripcion(""); setEscuelaId(""); setTipo("FOTOCOPIA");
     setMateriaIds([]); setProfesorIds([]); setCourses([makeDefaultCourse()]);
-    setKeywords([]); setKeywordInput(""); setPdfExtraction({ fileName: "", keywords: [] }); setDeclaracionCatedra(false);
+    setKeywords([]); setKeywordInput(""); setPdfExtraction({ fileName: "", text: "", status: "no-pdf", keywords: [] }); setDeclaracionCatedra(false);
     setSelectedFiles([]); setSubmitError(null); setDocumentoId(null);
     setBorradorArchivos([]); setSuccessDocumentoId(null); setMateriaQuery(""); setProfesorQuery("");
+    setTouched(EMPTY_TOUCHED);
+    touchedRef.current = EMPTY_TOUCHED;
+    setAutoFill(null);
+    autoAppliedRef.current = "";
   }
 
   function addKeyword(raw: string) {
@@ -409,19 +507,45 @@ function CargarPageContent() {
     if (keywords.some((k) => normalizeKeywordKey(k) === key)) { setKeywordInput(""); return; }
     if (keywords.length >= MAX_KEYWORDS) { setSubmitError(`Podés cargar hasta ${MAX_KEYWORDS} palabras clave.`); return; }
     setSubmitError(null);
+    markTouched("keywords");
     setKeywords((prev) => [...prev, value]);
     setKeywordInput("");
   }
 
-  function removeKeyword(value: string) { setKeywords((prev) => prev.filter((k) => k !== value)); }
+  function removeKeyword(value: string) { markTouched("keywords"); setKeywords((prev) => prev.filter((k) => k !== value)); }
   function handleKeywordKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter" || event.key === ",") { event.preventDefault(); addKeyword(keywordInput); }
   }
-  function toggleMateria(id: string) { setMateriaIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])); }
-  function toggleProfesor(id: string) { setProfesorIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])); }
-  function updateCourse(id: string, patch: Partial<CourseRow>) { setCourses((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c))); }
-  function addCourse() { setCourses((prev) => [...prev, makeDefaultCourse()]); }
-  function removeCourse(id: string) { setCourses((prev) => (prev.length <= 1 ? prev : prev.filter((c) => c.id !== id))); }
+  function toggleMateria(id: string) { markTouched("materiaIds"); setMateriaIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])); }
+  function toggleProfesor(id: string) { markTouched("profesorIds"); setProfesorIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])); }
+  function updateCourse(id: string, patch: Partial<CourseRow>) { markTouched("courses"); setCourses((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c))); }
+  function addCourse() { markTouched("courses"); setCourses((prev) => [...prev, makeDefaultCourse()]); }
+  function removeCourse(id: string) { markTouched("courses"); setCourses((prev) => (prev.length <= 1 ? prev : prev.filter((c) => c.id !== id))); }
+
+  function clearAutoFill() {
+    if (!autoFill) return;
+    const current = formRef.current;
+    const snapshot = autoFill;
+    if (snapshot.campos.includes("titulo") && snapshot.valores.titulo !== undefined && current.titulo === snapshot.valores.titulo) {
+      setTitulo("");
+    }
+    if (snapshot.campos.includes("tipo") && snapshot.valores.tipo !== undefined && current.tipo === snapshot.valores.tipo) {
+      setTipo("FOTOCOPIA");
+    }
+    if (snapshot.campos.includes("escuelaId") && snapshot.valores.escuelaId !== undefined && current.escuelaId === snapshot.valores.escuelaId) {
+      setEscuelaId("");
+    }
+    if (snapshot.campos.includes("materiaIds") && snapshot.valores.materiaIds && sameStringArray(current.materiaIds, snapshot.valores.materiaIds)) {
+      setMateriaIds([]);
+    }
+    if (snapshot.campos.includes("profesorIds") && snapshot.valores.profesorIds && sameStringArray(current.profesorIds, snapshot.valores.profesorIds)) {
+      setProfesorIds([]);
+    }
+    if (snapshot.campos.includes("cursos") && snapshot.valores.cursos && sameCourses(current.courses, snapshot.valores.cursos)) {
+      setCourses([makeDefaultCourse()]);
+    }
+    setAutoFill(null);
+  }
 
   async function handleFilesSelected(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -627,6 +751,18 @@ function CargarPageContent() {
   const canRetry = Boolean(documentoId) && hasFailedUploads && !submitting;
   const allUploaded = selectedFiles.length > 0 && selectedFiles.every((f) => f.status === "listo");
   const canConfirmOnly = Boolean(documentoId) && allUploaded && !successDocumentoId && !submitting;
+  const activeAutoFill = autoFill && autoFill.fileName === firstPdfName ? autoFill : null;
+  const isAuto = (field: keyof TouchedFields) => Boolean(activeAutoFill?.campos.includes(field)) && !touched[field];
+  const autoBadge = (field: keyof TouchedFields) =>
+    isAuto(field) ? (
+      <span
+        className="ml-2 inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 ring-1 ring-inset ring-blue-200"
+        title="Completado automáticamente"
+        aria-label="Completado automáticamente"
+      >
+        auto
+      </span>
+    ) : null;
 
   if (successDocumentoId) {
     return (
@@ -713,35 +849,57 @@ function CargarPageContent() {
             ) : (
               <p className="mt-4 text-sm text-slate-500">No hay archivos seleccionados.</p>
             )}
+            {effectivePdfSuggestionsLoading ? (
+              <p className="mt-3 text-sm text-slate-600" role="status" aria-live="polite">Analizando el PDF para completar los datos…</p>
+            ) : null}
+            {!effectivePdfSuggestionsLoading && pdfExtraction.fileName === firstPdfName && pdfExtraction.status === "sin-texto" ? (
+              <p className="mt-3 text-sm text-amber-800">No se pudo leer texto del PDF (parece un escaneo). Completá los datos a mano.</p>
+            ) : null}
+            {!effectivePdfSuggestionsLoading && pdfExtraction.fileName === firstPdfName && pdfExtraction.status === "error" ? (
+              <p className="mt-3 text-sm text-amber-800">No se pudo analizar el PDF. Completá los datos a mano.</p>
+            ) : null}
+            {activeAutoFill ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-sm text-slate-700">Se completaron algunos campos automáticamente desde el PDF.</p>
+                <button
+                  type="button"
+                  onClick={clearAutoFill}
+                  disabled={submitting}
+                  className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Quitar autocompletado
+                </button>
+              </div>
+            ) : null}
           </section>
 
           <section className="rounded-lg border border-slate-200 bg-white p-4 md:p-6">
             <h2 className="text-lg font-semibold text-slate-900">2. Datos</h2>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <div className="md:col-span-2">
-                <label htmlFor="titulo" className="block text-sm font-medium text-slate-700">Título *</label>
-                <input id="titulo" name="titulo" type="text" required minLength={3} maxLength={200} value={titulo} onChange={(e) => setTitulo(e.target.value)} disabled={submitting}
+                <label htmlFor="titulo" className="block text-sm font-medium text-slate-700">Título *{autoBadge("titulo")}</label>
+                <input id="titulo" name="titulo" type="text" required minLength={3} maxLength={200} value={titulo} onChange={(e) => { markTouched("titulo"); setTitulo(e.target.value); }} disabled={submitting}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-400"
                   placeholder="Ej.: Matemática - Funciones cuadráticas" />
               </div>
               <div>
-                <label htmlFor="escuela" className="block text-sm font-medium text-slate-700">Escuela *</label>
-                <select id="escuela" name="escuelaId" required value={escuelaId} onChange={(e) => setEscuelaId(e.target.value)} disabled={submitting || catalogsLoading}
+                <label htmlFor="escuela" className="block text-sm font-medium text-slate-700">Escuela *{autoBadge("escuelaId")}</label>
+                <select id="escuela" name="escuelaId" required value={escuelaId} onChange={(e) => { markTouched("escuelaId"); setEscuelaId(e.target.value); }} disabled={submitting || catalogsLoading}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-400">
                   <option value="">Seleccionar escuela</option>
                   {escuelas.map((escuela) => (<option key={escuela.id} value={escuela.id}>{escuela.sigla ? `${escuela.sigla} - ${escuela.nombre}` : escuela.nombre}</option>))}
                 </select>
               </div>
               <div>
-                <label htmlFor="tipo" className="block text-sm font-medium text-slate-700">Tipo *</label>
-                <select id="tipo" name="tipo" required value={tipo} onChange={(e) => setTipo(e.target.value as DocumentoTipo)} disabled={submitting}
+                <label htmlFor="tipo" className="block text-sm font-medium text-slate-700">Tipo *{autoBadge("tipo")}</label>
+                <select id="tipo" name="tipo" required value={tipo} onChange={(e) => { markTouched("tipo"); setTipo(e.target.value as DocumentoTipo); }} disabled={submitting}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-400">
                   {TIPO_OPTIONS.map((option) => (<option key={option.value} value={option.value}>{option.label}</option>))}
                 </select>
               </div>
               <div className="md:col-span-2">
                 <label htmlFor="descripcion" className="block text-sm font-medium text-slate-700">Descripción</label>
-                <textarea id="descripcion" name="descripcion" rows={3} maxLength={1000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} disabled={submitting}
+                <textarea id="descripcion" name="descripcion" rows={3} maxLength={1000} value={descripcion} onChange={(e) => { markTouched("descripcion"); setDescripcion(e.target.value); }} disabled={submitting}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-400"
                   placeholder="Opcional. Detalle breve del contenido." />
               </div>
@@ -750,7 +908,7 @@ function CargarPageContent() {
             <div className="mt-6 grid gap-6 lg:grid-cols-2">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="buscar-materia" className="block text-sm font-medium text-slate-700">Materias * <span className="font-normal text-slate-500">(seleccioná al menos una)</span></label>
+                  <label htmlFor="buscar-materia" className="block text-sm font-medium text-slate-700">Materias *{autoBadge("materiaIds")} <span className="font-normal text-slate-500">(seleccioná al menos una)</span></label>
                   <span className="text-xs text-slate-500">{materiaIds.length} seleccionada(s)</span>
                 </div>
                 <input id="buscar-materia" type="text" value={materiaQuery} onChange={(e) => setMateriaQuery(e.target.value)} disabled={submitting || catalogsLoading} placeholder="Buscar materia..."
@@ -773,7 +931,7 @@ function CargarPageContent() {
 
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="buscar-profesor" className="block text-sm font-medium text-slate-700">Profesores <span className="font-normal text-slate-500">(opcional)</span></label>
+                  <label htmlFor="buscar-profesor" className="block text-sm font-medium text-slate-700">Profesores{autoBadge("profesorIds")} <span className="font-normal text-slate-500">(opcional)</span></label>
                   <span className="text-xs text-slate-500">{profesorIds.length} seleccionado(s)</span>
                 </div>
                 <input id="buscar-profesor" type="text" value={profesorQuery} onChange={(e) => setProfesorQuery(e.target.value)} disabled={submitting || catalogsLoading} placeholder="Buscar profesor..."
@@ -798,7 +956,7 @@ function CargarPageContent() {
             <div className="mt-6">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-medium text-slate-700">Cursos *</h3>
+                  <h3 className="text-sm font-medium text-slate-700">Cursos *{autoBadge("courses")}</h3>
                   <p className="mt-1 text-xs text-slate-500">Agregá al menos un curso. Si dejás la división vacía, aplica a todas las divisiones.</p>
                 </div>
                 <button type="button" onClick={addCourse} disabled={submitting} className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60">Agregar curso</button>
