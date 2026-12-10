@@ -148,11 +148,32 @@ export class DocumentosService {
     const offset = dto.offset ?? 0;
     const cursoWhere = this.construirFiltroCursos(dto);
 
+    const cursoEnTexto = cursoWhere ? null : this.detectarCursoEnTexto(tokens);
+    if (cursoEnTexto) {
+      return this.buscarRecientes(limit, offset, cursoEnTexto);
+    }
+
     if (tokens.length === 0) {
       return this.buscarRecientes(limit, offset, cursoWhere);
     }
 
     return this.buscarPorTokens(tokens, limit, offset, cursoWhere);
+  }
+
+  /**
+   * "2 a", "2a" or "2° A" in the free-text box narrows to that curso and división.
+   * Without this, single-character tokens match almost every document.
+   */
+  private detectarCursoEnTexto(tokens: string[]): Prisma.DocumentCourseWhereInput | null {
+    if (tokens.length === 0 || tokens.length > 2) return null;
+    const unido = tokens.join('');
+    const match = /^([1-6])([a-f])$/.exec(unido);
+    if (!match) return null;
+
+    return {
+      anioCursada: match[1],
+      OR: [{ division: match[2].toUpperCase() }, { division: null }],
+    };
   }
 
   private construirFiltroCursos(dto: BuscarDocumentosDto): Prisma.DocumentCourseWhereInput | null {

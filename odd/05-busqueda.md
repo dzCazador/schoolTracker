@@ -75,7 +75,7 @@ Semántica de coincidencia (se evalúa sobre la **misma fila** de `DocumentCours
 
 Notas:
 
-- La búsqueda por texto libre no infiere "todas las divisiones": escribir `1 b` en la caja no encuentra un documento marcado para todas las divisiones de 1°; para ese caso se usa el filtro estructurado de curso/división.
+- Si la consulta completa es solo curso y división (`2 a`, `2a`, `2° A`), la búsqueda la interpreta como filtro de curso: devuelve los documentos de ese curso y esa división, incluidos los cargados como "todas las divisiones" (`division = null`), igual que el filtro estructurado. Sin esta regla, los tokens de un carácter (`2`, `a`) coinciden por substring con casi todo el corpus.
 - Los documentos con `division = null` (todas las divisiones) indexan el texto `todas las divisiones` en `searchText`, por lo que escribir `todas` o `todas las divisiones` en la caja sí los encuentra.
 
 ## Implementación (guía, no código)
