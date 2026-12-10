@@ -272,3 +272,70 @@ export async function obtenerDescargaArchivo(
     `/api/documentos/${encodeURIComponent(documentoId)}/archivos/${encodeURIComponent(archivoId)}/descarga`,
   );
 }
+
+export type RevisionDocumento = {
+  id: string;
+  titulo: string;
+  tipo: DocumentoTipo | string;
+  estado: DocumentoEstado | string;
+  updatedAt: string;
+  escuela: DocumentoEscuela;
+  materias: DocumentoMateria[];
+  cursos: DocumentoCurso[];
+};
+
+export type RevisionMateria = {
+  id: string;
+  nombre: string;
+  pendienteRevision: boolean;
+};
+
+export type RevisionProfesor = {
+  id: string;
+  apellido: string;
+  nombre: string | null;
+  pendienteRevision: boolean;
+};
+
+export type RevisionResponse = {
+  documentos: RevisionDocumento[];
+  materias: RevisionMateria[];
+  profesores: RevisionProfesor[];
+};
+
+export type ActualizarDocumentoInput = {
+  titulo?: string;
+  descripcion?: string;
+  tipo?: DocumentoTipo;
+  escuelaId?: string;
+  materiaIds?: string[];
+  cursos?: CrearBorradorCursoInput[];
+  profesorIds?: string[];
+  palabrasClave?: string[];
+};
+
+export async function obtenerRevision(): Promise<RevisionResponse> {
+  return apiFetch<RevisionResponse>("/api/revision");
+}
+
+export async function actualizarDocumento(
+  id: string,
+  input: ActualizarDocumentoInput,
+): Promise<DocumentoDetalle> {
+  return apiFetch<DocumentoDetalle>(`/api/documentos/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function publicarDocumento(id: string): Promise<DocumentoDetalle> {
+  return apiFetch<DocumentoDetalle>(`/api/documentos/${encodeURIComponent(id)}/publicar`, {
+    method: "POST",
+  });
+}
+
+export async function eliminarDocumento(id: string): Promise<{ id: string; estado: string }> {
+  return apiFetch<{ id: string; estado: string }>(`/api/documentos/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
