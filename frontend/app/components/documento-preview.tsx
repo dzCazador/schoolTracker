@@ -235,10 +235,10 @@ export function DocumentoPreview({
               <iframe
                 title={`Vista previa de ${selectedFile.nombreOriginal}`}
                 src={effectivePreviewUrl}
-                className="h-[70vh] w-full rounded-md border border-slate-200"
+                className="document-preview-paper h-[70vh] w-full rounded-md border border-slate-200"
               />
             ) : isImage ? (
-              <div className="max-h-[70vh] overflow-auto rounded-md border border-slate-200">
+              <div className="document-preview-paper max-h-[70vh] overflow-auto rounded-md border border-slate-200">
                 {/* eslint-disable-next-line @next/next/no-img-element -- signed preview URL with unknown dimensions */}
                 <img
                   src={effectivePreviewUrl}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import AppearanceDropdown from "../appearance-dropdown";
 import { KeepAlive } from "../components/keep-alive";
 import { RequireAuth } from "../components/role-guard";
 import { useAuth } from "../providers/auth-provider";
@@ -71,10 +72,11 @@ function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="border-t border-slate-200 p-4">
+          <AppearanceDropdown />
           <button
             type="button"
             onClick={logout}
-            className="inline-flex w-full items-center justify-center rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            className="mt-2 inline-flex w-full items-center justify-center rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400"
           >
             Cerrar sesión
           </button>

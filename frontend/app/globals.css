@@ -1,1 +1,244 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Base oscura (.dark): variables de la referencia + remapeo de paleta.
+
+   La referencia resuelve el modo oscuro con variantes `dark:` en cada
+   componente; esta app se escribió solo con clases claras (`bg-white`,
+   `text-slate-900`, ...), así que acá además se INVIERTE la escala slate
+   (slate-50 oscuro <-> slate-950 claro) y `--color-white` (las tarjetas
+   `bg-white` pasan a superficie oscura y el `text-white` de los botones
+   primarios `bg-slate-900` pasa a texto oscuro sobre el fondo claro
+   invertido: el par se invierte solo, sin tocar cada botón). Los pasos
+   400/500 de slate se suben un escalón para que textos atenuados y anillos
+   de foco sigan siendo legibles sobre superficies oscuras.
+
+   Las escalas cromáticas en uso (blue/red/amber/emerald/green) también se
+   invierten (50<->950, 100<->900, ...) para que alertas, badges y botones
+   de error (`bg-white text-red-800`, `bg-red-50 text-red-700`, ...) no
+   queden oscuros sobre oscuro. `--color-black` NO se invierte: queda para
+   los overlays de modal (`dark:bg-black/60`).
+
+   Sin reglas fuera de `.dark` / `html[data-theme=...]`: el modo Claro
+   queda intacto.
+   ========================================================================== */
+.dark {
+  color-scheme: dark;
+
+  /* Tema shadcn/ui (base neutral), copiado de la referencia. */
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  /* Escala slate invertida (valores slate de Tailwind v4 espejados). */
+  --color-slate-50: oklch(0.129 0.042 264.695);
+  --color-slate-100: oklch(0.208 0.042 265.755);
+  --color-slate-200: oklch(0.279 0.041 260.031);
+  --color-slate-300: oklch(0.372 0.044 257.287);
+  --color-slate-400: oklch(0.554 0.046 257.417);
+  --color-slate-500: oklch(0.704 0.04 256.788);
+  --color-slate-600: oklch(0.869 0.022 252.894);
+  --color-slate-700: oklch(0.929 0.013 255.508);
+  --color-slate-800: oklch(0.968 0.007 247.896);
+  --color-slate-900: oklch(0.984 0.003 247.858);
+  --color-slate-950: oklch(0.99 0.002 247.858);
+
+  /* Superficie de tarjeta: entre slate-50 (fondo) y slate-100 (hover). */
+  --color-white: oklch(0.17 0.038 265);
+
+  /* Escalas cromáticas invertidas (espejo de los valores de Tailwind v4). */
+  --color-blue-50: oklch(0.282 0.091 267.935);
+  --color-blue-100: oklch(0.379 0.146 265.522);
+  --color-blue-200: oklch(0.424 0.199 265.638);
+  --color-blue-300: oklch(0.488 0.243 264.376);
+  --color-blue-400: oklch(0.546 0.245 262.881);
+  --color-blue-500: oklch(0.623 0.214 259.815);
+  --color-blue-600: oklch(0.707 0.165 254.624);
+  --color-blue-700: oklch(0.809 0.105 251.813);
+  --color-blue-800: oklch(0.882 0.059 254.128);
+  --color-blue-900: oklch(0.932 0.032 255.585);
+  --color-blue-950: oklch(0.97 0.014 254.604);
+
+  --color-red-50: oklch(0.258 0.092 26.042);
+  --color-red-100: oklch(0.396 0.141 25.723);
+  --color-red-200: oklch(0.444 0.177 26.899);
+  --color-red-300: oklch(0.505 0.213 27.518);
+  --color-red-400: oklch(0.577 0.245 27.325);
+  --color-red-500: oklch(0.637 0.237 25.331);
+  --color-red-600: oklch(0.704 0.191 22.216);
+  --color-red-700: oklch(0.808 0.114 19.571);
+  --color-red-800: oklch(0.885 0.062 18.334);
+  --color-red-900: oklch(0.936 0.032 17.717);
+  --color-red-950: oklch(0.971 0.013 17.38);
+
+  --color-amber-50: oklch(0.279 0.077 45.635);
+  --color-amber-100: oklch(0.414 0.112 45.904);
+  --color-amber-200: oklch(0.473 0.137 46.201);
+  --color-amber-300: oklch(0.555 0.163 48.998);
+  --color-amber-400: oklch(0.666 0.179 58.318);
+  --color-amber-500: oklch(0.769 0.188 70.08);
+  --color-amber-600: oklch(0.828 0.189 84.429);
+  --color-amber-700: oklch(0.879 0.169 91.605);
+  --color-amber-800: oklch(0.924 0.12 95.746);
+  --color-amber-900: oklch(0.962 0.059 95.617);
+  --color-amber-950: oklch(0.987 0.022 95.277);
+
+  --color-emerald-50: oklch(0.262 0.051 172.552);
+  --color-emerald-100: oklch(0.378 0.077 168.94);
+  --color-emerald-200: oklch(0.432 0.095 166.913);
+  --color-emerald-300: oklch(0.508 0.118 165.612);
+  --color-emerald-400: oklch(0.596 0.145 163.225);
+  --color-emerald-500: oklch(0.696 0.17 162.48);
+  --color-emerald-600: oklch(0.765 0.177 163.223);
+  --color-emerald-700: oklch(0.845 0.143 164.978);
+  --color-emerald-800: oklch(0.905 0.093 164.15);
+  --color-emerald-900: oklch(0.95 0.052 163.051);
+  --color-emerald-950: oklch(0.979 0.021 166.113);
+
+  --color-green-50: oklch(0.266 0.065 152.934);
+  --color-green-100: oklch(0.378 0.102 152.498);
+  --color-green-200: oklch(0.448 0.119 151.328);
+  --color-green-300: oklch(0.527 0.154 150.069);
+  --color-green-400: oklch(0.627 0.194 149.214);
+  --color-green-500: oklch(0.723 0.219 149.579);
+  --color-green-600: oklch(0.792 0.209 151.711);
+  --color-green-700: oklch(0.871 0.15 154.449);
+  --color-green-800: oklch(0.923 0.084 155.995);
+  --color-green-900: oklch(0.962 0.044 156.743);
+  --color-green-950: oklch(0.982 0.018 155.826);
+}
+
+/* ==========================================================================
+   Apariencias extra (navy / gris / negro) vía data-theme en <html>.
+
+   Misma estructura que la referencia (escala slate teñida + bloque
+   --background/...), pero con la escala INVERTIDA igual que en `.dark`:
+   los valores de cada paso salen de espejar la escala de referencia
+   (pasos 400/500 subidos un escalón, como en `.dark`). Así, las
+   pantallas sin variantes `dark:` quedan legibles en las cinco
+   apariencias sin tocarlas. `<html[data-theme=...]` le gana a `.dark`
+   en especificidad y la clase `.dark` sigue activa (base oscura).
+   ========================================================================== */
+
+/* Navy: superficie azul marino profunda, acento índigo */
+html[data-theme="navy"] {
+  --color-slate-50: oklch(0.132 0.055 268);
+  --color-slate-100: oklch(0.202 0.075 267);
+  --color-slate-200: oklch(0.277 0.09 267);
+  --color-slate-300: oklch(0.372 0.115 267);
+  --color-slate-400: oklch(0.582 0.14 266);
+  --color-slate-500: oklch(0.685 0.125 266);
+  --color-slate-600: oklch(0.836 0.085 265);
+  --color-slate-700: oklch(0.912 0.05 265);
+  --color-slate-800: oklch(0.955 0.026 265);
+  --color-slate-900: oklch(0.979 0.012 265);
+  --color-slate-950: oklch(0.985 0.01 265);
+
+  --color-blue-400: oklch(0.51 0.22 269);
+  --color-blue-500: oklch(0.585 0.2 268);
+  --color-blue-600: oklch(0.68 0.16 267);
+  --color-blue-700: oklch(0.76 0.13 266);
+
+  /* Superficie de tarjeta navy, entre slate-50 y slate-100 invertidos. */
+  --color-white: oklch(0.165 0.06 267);
+
+  --background: oklch(0.132 0.055 268);
+  --foreground: oklch(0.955 0.026 265);
+  --card: oklch(0.202 0.075 267);
+  --card-foreground: oklch(0.955 0.026 265);
+  --popover: oklch(0.202 0.075 267);
+  --popover-foreground: oklch(0.955 0.026 265);
+  --border: oklch(0.372 0.115 267 / 50%);
+  --sidebar: oklch(0.202 0.075 267);
+}
+
+/* Gris: oscuro neutro, más suave y claro que el oscuro estándar */
+html[data-theme="gray"] {
+  --color-slate-50: oklch(0.15 0 0);
+  --color-slate-100: oklch(0.225 0 0);
+  --color-slate-200: oklch(0.295 0 0);
+  --color-slate-300: oklch(0.39 0 0);
+  --color-slate-400: oklch(0.61 0 0);
+  --color-slate-500: oklch(0.708 0 0);
+  --color-slate-600: oklch(0.85 0 0);
+  --color-slate-700: oklch(0.922 0 0);
+  --color-slate-800: oklch(0.965 0 0);
+  --color-slate-900: oklch(0.985 0 0);
+  --color-slate-950: oklch(0.99 0 0);
+
+  /* Superficie de tarjeta gris, entre slate-50 y slate-100 invertidos. */
+  --color-white: oklch(0.19 0 0);
+
+  --background: oklch(0.15 0 0);
+  --foreground: oklch(0.965 0 0);
+  --card: oklch(0.225 0 0);
+  --card-foreground: oklch(0.965 0 0);
+  --popover: oklch(0.225 0 0);
+  --popover-foreground: oklch(0.965 0 0);
+  --border: oklch(0.39 0 0 / 50%);
+  --sidebar: oklch(0.225 0 0);
+}
+
+/* Negro: superficies puras (OLED), grises neutros para texto */
+html[data-theme="black"] {
+  --color-slate-50: oklch(0 0 0);
+  --color-slate-100: oklch(0.045 0 0);
+  --color-slate-200: oklch(0.11 0 0);
+  --color-slate-300: oklch(0.2 0 0);
+  --color-slate-400: oklch(0.5 0 0);
+  --color-slate-500: oklch(0.65 0 0);
+  --color-slate-600: oklch(0.8 0 0);
+  --color-slate-700: oklch(0.9 0 0);
+  --color-slate-800: oklch(0.96 0 0);
+  --color-slate-900: oklch(0.985 0 0);
+  --color-slate-950: oklch(0.99 0 0);
+
+  /* Superficie de tarjeta negra, entre slate-50 y slate-100 invertidos. */
+  --color-white: oklch(0.025 0 0);
+
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.045 0 0);
+  --card-foreground: oklch(0.96 0 0);
+  --popover: oklch(0.11 0 0);
+  --popover-foreground: oklch(0.96 0 0);
+  --border: oklch(0.35 0 0 / 50%);
+  --sidebar: oklch(0.045 0 0);
+}
+
+/* Vista previa de documentos: papel siempre blanco en todas las
+   apariencias (los PDF/imágenes escaneadas son hojas claras); sin esto,
+   el `--color-white` invertido oscurecería el fondo del iframe/la foto. */
+.document-preview-paper {
+  background-color: #ffffff;
+}

@@ -964,7 +964,7 @@ function RevisionContent() {
       />
 
       {editState ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-doc-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-doc-title">
           <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
             <div className="flex items-start justify-between gap-4">
               <div>

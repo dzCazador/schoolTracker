@@ -422,7 +422,7 @@ function UsuariosContent() {
       </div>
 
       {createOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
           <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -512,7 +512,7 @@ function UsuariosContent() {
       ) : null}
 
       {editOpen && selectedUser ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-user-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-user-title">
           <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -568,7 +568,7 @@ function UsuariosContent() {
       ) : null}
 
       {resetOpen && selectedUser ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-labelledby="reset-user-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="reset-user-title">
           <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
             <div className="flex items-start justify-between gap-4">
               <div>
